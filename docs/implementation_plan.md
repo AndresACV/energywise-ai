@@ -3,8 +3,8 @@
 ## Current implementation status
 
 Observed 2026-10-14 (America/Costa_Rica). The original plan is implemented through
-development deployment; remaining acceptance work is tracked separately rather
-than presenting delivered components as future milestones.
+development deployment, browser acceptance and ordinary verification. Native
+review is disabled/unmanaged by user choice; no production release is claimed.
 
 | # | Milestone | Current evidence / remaining boundary |
 |---|---|---|
@@ -16,7 +16,7 @@ than presenting delivered components as future milestones.
 | 6 | Operational optimization | Seeded synthetic centers/incidents, weighted recommendations and scenario comparisons available; straight-line travel approximation, not actual utility operations |
 | 7 | Databricks App | All six deployed pages populated without UI exceptions; map, replay controls, Bay Area filter and service scenario switch exercised. Visual inspection limited to 428 px viewport |
 | 8 | Genie | Configured space and curated views; live user-authenticated query returned SQL and a nonempty table. Deployed Genie generated SQL over the curated consumption view and returned a nonempty table without fallback |
-| 9 | Deployment & validation | Development app deployment **SUCCEEDED**, app **RUNNING**, compute **ACTIVE**, authenticated health HTTP 200. Final source hashes matched deployed snapshot; six-page browser and exercised app-principal SQL/Genie checks passed; local source checkpoints are recorded in the task document; final independent verification remains pending |
+| 9 | Deployment & validation | Development app deployment **SUCCEEDED**, app **RUNNING**, compute **ACTIVE**, authenticated health HTTP 200. Final source hashes matched deployed snapshot; six-page browser and exercised app-principal SQL/Genie checks passed; all eight local source checkpoints and final independent ordinary verification are complete; native review disabled/unmanaged |
 
 ## Acceptance evidence and next step
 
@@ -29,10 +29,11 @@ than presenting delivered components as future milestones.
 - Authenticated deployed-browser checks covered all six pages and exercised
   app-principal SQL/Genie access. At the inspected 428 px viewport, long Plotly
   titles may clip and maps are small; broader responsive visual QA is not proven.
-- Native review is **disabled/unmanaged** by explicit user instruction; local
-  source checkpoints preserve main. Final independent verification remains pending.
-  No production-readiness,
-  push, PR or release approval is implied.
+- Native review is **disabled/unmanaged** by explicit user instruction; all eight
+  local source checkpoints preserve main. Final independent ordinary verification
+  passed, including offline lock and wheel-build checks. Existing-environment
+  tests and wheel construction do not prove a clean installation.
+- No production-readiness, push, PR, merge or release approval is implied.
 
 Deployment identity, bindings and exact evidence:
 [deployment record](deployment.md). Recoverable completion tasks:

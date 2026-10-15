@@ -126,9 +126,27 @@ Passing checks and a running development app do not establish production
 hardening, restart persistence, broad responsive visual acceptance or release approval.
 Source checkpoint boundaries are recorded as scoped local work-unit commits on
 `codex/energywise-completion`; `main` is unchanged. The user explicitly disabled
-native review globally: status is **disabled/unmanaged**, not approved. Final
-independent verification and source-checkpoint readback remain parent-owned. No
+native review globally: status is **disabled/unmanaged**, not approved. All eight
+source work units and final independent ordinary verification are complete. No
 push, pull request or merge has been performed.
+
+### Final ordinary verification
+
+The independent final check observed Ruff passing; offline pytest **102 passed,
+1 network deselected** (28.35s, three existing Typer/Click/Ray warnings); network
+pytest **1 passed** (2.66s); offline lock check passing with 174 packages; offline
+wheel build passing with 44 Python modules and four valid entry points; and
+bundle validation passing. Nine local Markdown links resolved. Parent's focused
+overview spot check passed all 21 tests (0.49s). These existing-environment and
+build checks do not prove a clean installation.
+
+Fresh authorized app readback reconfirmed RUNNING / ACTIVE, the SUCCEEDED
+identity above, HTTP 200 `ok`, matching bindings and all six matching source
+hashes. The source chain has eight attribution-free Conventional Commits and
+preserves main. No ignored credentials or datasets are tracked; a bounded
+secret-pattern scan returned zero findings, not an exhaustive security audit.
+See [completion tasks](../odd/tasks/energywise-completion.md) for all commit
+identities and the eight local rollback boundaries.
 
 ## References
 

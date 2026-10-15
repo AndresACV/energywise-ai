@@ -38,6 +38,12 @@ production readiness are not established. See the
 [deployment evidence and limitations](docs/deployment.md) and
 [implementation status](docs/implementation_plan.md).
 
+All eight local source work units are committed on `codex/energywise-completion`;
+`main` is unchanged. Final independent ordinary checks passed, including offline
+lock validation and wheel construction. Native review is **disabled/unmanaged**
+by explicit user choice, not approved. No push, PR or merge was performed;
+existing-environment tests and a built wheel are not clean-install proof.
+
 ## Data
 
 - **Real:** California Energy Commission monthly electricity consumption by county
