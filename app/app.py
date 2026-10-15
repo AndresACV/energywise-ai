@@ -1,0 +1,644 @@
+"""EnergyWise AI - Databricks App (Streamlit + Plotly).
+
+Reads prepared Gold tables only; all training runs as Databricks jobs.
+"""
+
+from __future__ import annotations
+
+import pandas as pd
+import streamlit as st
+from lib import charts, genie, overview
+from lib.data import county_geojson, try_table
+
+st.set_page_config(page_title="EnergyWise AI", page_icon="⚡", layout="wide")
+
+st.markdown(
+    """
+    <style>
+      .block-container {padding-top: 2rem; max-width: 1300px;}
+      div[data-testid="stMetric"] {background: #F5F7FB; border: 1px solid #E8EDF5;
+           border-radius: 12px; padding: 14px 18px;}
+      div[data-testid="stMetricLabel"] p {color: #64748B; font-size: 0.85rem;}
+      .ew-note {background: #F3F0FB; border-left: 4px solid #B39DDB; padding: 10px 14px;
+           border-radius: 8px; color: #475569; font-size: 0.9rem; margin: 6px 0 14px;}
+      .ew-synthetic {background: #FFF7ED; border-left: 4px solid #F4B183; padding: 10px 14px;
+           border-radius: 8px; color: #7C4A1E; font-size: 0.9rem; margin: 6px 0 14px;}
+      h1, h2, h3 {color: #1E293B; font-weight: 600;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
+REGION_LABELS = {
+    "bay_area": "Bay Area",
+    "southern": "Southern California",
+    "central_coast": "Central Coast",
+    "central_valley": "Central Valley",
+    "north_sierra": "North State & Sierra",
+}
+
+
+def note(text: str, kind: str = "note") -> None:
+    st.markdown(f'<div class="ew-{kind}">{text}</div>', unsafe_allow_html=True)
+
+
+def missing(table: str, job: str) -> None:
+    st.info(f"`{table}` is not available yet. Run the `{job}` job to populate it.")
+
+
+@st.cache_data(ttl=900, show_spinner=False)
+def consumption() -> pd.DataFrame:
+    df = try_table("gold_county_monthly_consumption")
+    ref = try_table("ref_ca_county", columns="county_fips, region, region_label")
+    if df is None:
+        return pd.DataFrame()
+    df["period_month"] = pd.to_datetime(df["period_month"])
+    return df.merge(ref, on="county_fips", how="left") if ref is not None else df
+
+
+def live_forecasts() -> pd.DataFrame | None:
+    df = try_table("gold_live_forecasts")
+    if df is None or df.empty:
+        return None
+    df["period_month"] = pd.to_datetime(df["period_month"])
+    df["sim_clock"] = pd.to_datetime(df["sim_clock"])
+    return df
+
+
+# --------------------------------------------------------------------------------------
+def page_overview() -> None:
+    st.title("California electricity demand")
+    st.caption(
+        "Monthly consumption by county from the California Energy Commission (real data) "
+        "and federated-model forecasts (predicted)."
+    )
+    gold = consumption()
+    if gold.empty:
+        missing("gold_county_monthly_consumption", "energywise-ingest-medallion")
+        return
+    live = live_forecasts()
+    latest_fc = None
+    if live is not None:
+        latest_fc = live[live.sim_clock == live.sim_clock.max()]
+
+    years = sorted(gold.year.unique())
+    c1, c2, c3, c4 = st.columns([1.2, 1, 1, 1.4])
+    data_type = c1.radio(
+        "Data type",
+        ["Historical", "Historical replay forecast"],
+        horizontal=False,
+        disabled=latest_fc is None,
+    )
+    sector = c2.selectbox(
+        "Sector",
+        ["total_gwh", "residential_gwh", "non_residential_gwh"],
+        format_func=lambda s: s.replace("_gwh", "").replace("_", "-").title(),
+        disabled=data_type != "Historical",
+    )
+    year = c3.selectbox("Year", years[::-1], disabled=data_type != "Historical")
+    regions = c4.multiselect("Regions", list(REGION_LABELS), format_func=REGION_LABELS.get)
+
+    scope = gold if not regions else gold[gold.region.isin(regions)]
+    if latest_fc is not None:
+        latest_fc = latest_fc[latest_fc.county_fips.isin(scope.county_fips)]
+        if latest_fc.empty:
+            latest_fc = None
+        elif not overview.complete_forecast(scope, latest_fc):
+            st.warning(
+                "Replay forecast unavailable: the selected counties require a complete "
+                "12-month horizon with unique, finite predictions. No partial totals "
+                "or prediction charts are shown."
+            )
+            latest_fc = None
+        else:
+            origin = latest_fc.sim_clock.max()
+            horizon = overview.period_label(
+                latest_fc.period_month.min(), latest_fc.period_month.max()
+            )
+            st.caption(
+                f"Historical replay forecast issued at simulation clock {origin:%b %Y}; "
+                f"predicted horizon: {horizon}. These are model outputs, not measurements "
+                "or a forecast from today's date. Forecast totals follow the Regions filter."
+            )
+    if data_type != "Historical" and latest_fc is None:
+        st.info("No replay forecasts are available for the selected regions.")
+        return
+
+    if data_type == "Historical":
+        sel = gold[gold.year == year]
+        if regions:
+            sel = sel[sel.region.isin(regions)]
+        values = sel.groupby(["county_fips", "county_name"], as_index=False)[sector].sum()
+        values = values.rename(columns={sector: "value"})
+        label, title = (
+            "GWh / year",
+            f"Historical consumption {year} ({sector[:-4].replace('_', '-')})",
+        )
+    else:
+        sel = latest_fc
+        values = sel.groupby(["county_fips", "county_name"], as_index=False)["predicted_gwh"].sum()
+        values = values.rename(columns={"predicted_gwh": "value"})
+        start, end = sel.period_month.min(), sel.period_month.max()
+        label = "GWh (replay prediction)"
+        title = (
+            f"Replay prediction {start:%b %Y} - {end:%b %Y} "
+            f"(issued {origin:%b %Y}, federated champion)"
+        )
+
+    complete_years = [y for y in years if gold[gold.year == y].month.nunique() == 12]
+    last_year = max(complete_years or years)
+    state = gold.groupby("year").total_gwh.sum() / 1000
+    k1, k2, k3, k4 = st.columns(4)
+    previous = state.get(last_year - 1)
+    annual_delta = (
+        f"{100 * (state[last_year] / previous - 1):+.1f}% vs {last_year - 1}"
+        if previous is not None
+        and previous > 0
+        and last_year - 1 in complete_years
+        and last_year in complete_years
+        else None
+    )
+    k1.metric(
+        f"Statewide {last_year}",
+        f"{state[last_year]:,.1f} TWh",
+        annual_delta,
+    )
+    k2.metric("Counties", f"{gold.county_fips.nunique()}")
+    k3.metric("History", f"{gold.period_month.min():%b %Y} - {gold.period_month.max():%b %Y}")
+    if latest_fc is not None:
+        k4.metric(
+            f"Replay forecast ({horizon})",
+            f"{latest_fc.predicted_gwh.sum() / 1000:,.1f} TWh",
+            overview.replay_delta(scope, latest_fc),
+        )
+    elif live is not None:
+        k4.metric("Replay forecast", "Unavailable")
+
+    left, right = st.columns([1.35, 1])
+    with left:
+        st.plotly_chart(
+            charts.county_choropleth(values, county_geojson(), "value", label, title=title),
+            width="stretch",
+        )
+    with right:
+        scope = gold if not regions else gold[gold.region.isin(regions)]
+        hist = scope.groupby("period_month", as_index=False).total_gwh.sum()
+        hist = hist[hist.period_month >= hist.period_month.max() - pd.DateOffset(years=5)]
+        fc = None
+        if latest_fc is not None:
+            f = latest_fc
+            fc = f.groupby(["period_month", "model"], as_index=False).predicted_gwh.sum()
+            fc = fc.rename(columns={"predicted_gwh": "value"})
+        st.plotly_chart(
+            charts.history_forecast_lines(
+                hist.rename(columns={"total_gwh": "value"}),
+                fc,
+                title="Monthly total (solid = CEC actuals, dashed = historical replay prediction)",
+            ),
+            width="stretch",
+        )
+        top = values.sort_values("value", ascending=False).head(8)
+        st.dataframe(
+            top.assign(county_name=top.county_name.str.title()).rename(
+                columns={"county_name": "County", "value": label}
+            )[["County", label]],
+            hide_index=True,
+            width="stretch",
+        )
+
+
+# --------------------------------------------------------------------------------------
+def page_forecasting() -> None:
+    st.title("Demand forecasting")
+    note(
+        "Forecasts are monthly, matching the CEC data. Horizons are 1-12 months ahead "
+        "(recursive). Backtests show one-step-ahead predictions on the 2023-2024 test window, "
+        "which no model saw during training or model selection."
+    )
+    gold = consumption()
+    fc = try_table("gold_county_forecasts")
+    bt = try_table("gold_forecast_backtest", where="split = 'test'")
+    mc = try_table("gold_model_comparison", where="split = 'test'")
+    if gold.empty or fc is None or bt is None or mc is None:
+        missing("gold_county_forecasts", "energywise-train-forecasting")
+        return
+    fc["period_month"] = pd.to_datetime(fc["period_month"])
+    bt["period_month"] = pd.to_datetime(bt["period_month"])
+
+    counties = sorted(gold.county_name.unique())
+    c1, c2, c3 = st.columns([1.2, 2, 1])
+    scope = c1.selectbox(
+        "County or region",
+        ["All California", *REGION_LABELS.values(), *[c.title() for c in counties]],
+    )
+    all_models = list(charts.MODEL_LABELS)[:5]
+    models = c2.multiselect(
+        "Models",
+        all_models,
+        default=["seasonal_naive", "local", "federated"],
+        format_func=charts.MODEL_LABELS.get,
+    )
+    horizon = c3.slider("Forecast horizon (months)", 1, int(fc.horizon_months.max()), 12)
+
+    def subset(df: pd.DataFrame) -> pd.DataFrame:
+        if scope == "All California":
+            return df
+        if scope in REGION_LABELS.values():
+            key = next(k for k, v in REGION_LABELS.items() if v == scope)
+            fips = gold.loc[gold.region == key, "county_fips"].unique()
+            return df[df.county_fips.isin(fips)]
+        return df[df.county_name == scope.upper()]
+
+    hist = subset(gold).groupby("period_month", as_index=False).total_gwh.sum()
+    hist = hist[hist.period_month >= pd.Timestamp("2020-01-01")].rename(
+        columns={"total_gwh": "value"}
+    )
+    f = subset(fc[(fc.horizon_months <= horizon) & fc.model.isin(models)])
+    f = f.groupby(["model", "period_month"], as_index=False).predicted_gwh.sum()
+    st.plotly_chart(
+        charts.history_forecast_lines(
+            hist,
+            f.rename(columns={"predicted_gwh": "value"}),
+            title=f"{scope}: history and {horizon}-month forecast",
+        ),
+        width="stretch",
+    )
+
+    b = subset(bt[bt.model.isin(models)])
+    b = b.groupby(["model", "period_month"], as_index=False)[["actual_gwh", "predicted_gwh"]].sum()
+    st.plotly_chart(
+        charts.backtest_lines(b, models, "Backtest on the test window (2023-2024)"),
+        width="stretch",
+    )
+
+    st.subheader("Forecast accuracy by region (test window)")
+    metric = st.radio(
+        "Metric",
+        ["smape_pct", "mae_gwh", "rmse_gwh", "wape_pct"],
+        horizontal=True,
+        format_func=lambda m: m.split("_")[0].upper(),
+    )
+    reg = mc[mc.model.isin(models)].copy()
+    reg["region"] = reg.region.map(lambda r: REGION_LABELS.get(r, "All counties"))
+    st.plotly_chart(charts.metric_bars(reg, "region", metric, "model"), width="stretch")
+    note(
+        "sMAPE and WAPE are scale-free (%). MAE and RMSE are in GWh and dominated by large "
+        "counties such as Los Angeles."
+    )
+
+
+# --------------------------------------------------------------------------------------
+def page_federated() -> None:
+    st.title("Federated learning")
+    note(
+        "Five regional clients each train the same small MLP on their own counties. Only model "
+        "weights travel to the coordinator, which averages them with FedAvg (Flower). This is a "
+        "<b>simulated</b> federation on one cluster: it demonstrates the algorithm and message "
+        "flow, not network isolation or formal privacy guarantees."
+    )
+    rounds = try_table("gold_federated_rounds")
+    training = try_table("gold_training_runs")
+    mc = try_table("gold_model_comparison", where="split = 'test' AND region = 'ALL'")
+    h1 = try_table("gold_h1_comparison")
+    seeds = try_table("gold_h1_seed_robustness", where="region = 'ALL'")
+    if rounds is None or training is None or mc is None:
+        missing("gold_federated_rounds", "energywise-train-forecasting")
+        return
+
+    local = training[training.model == "local"].copy()
+    local["region_label"] = local.region.map(REGION_LABELS)
+    best = rounds.loc[rounds.is_best_round, "round"]
+    left, right = st.columns([1, 1.2])
+    with left:
+        st.plotly_chart(
+            charts.federation_diagram(local, int(best.iloc[0]) if len(best) else None),
+            width="stretch",
+        )
+    with right:
+        st.plotly_chart(charts.rounds_chart(rounds.sort_values("round")), width="stretch")
+
+    fed = training[training.model == "federated"]
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("Clients", int(rounds.num_clients.iloc[0]))
+    k2.metric("Rounds run / selected", f"{len(rounds)} / {int(best.iloc[0]) if len(best) else '-'}")
+    k3.metric("Model size", f"{int(rounds.model_bytes.iloc[0]) / 1024:.1f} KiB")
+    if len(fed):
+        k4.metric(
+            "Total bytes exchanged",
+            f"{fed.comm_bytes.iloc[0] / 1e6:.2f} MB",
+            f"{fed.duration_s.iloc[0]:.0f} s training",
+            delta_color="off",
+        )
+
+    st.subheader("Model comparison (test window, all 58 counties)")
+    show = mc[["model", "smape_pct", "mae_gwh", "rmse_gwh", "wape_pct"]].copy()
+    show["model"] = show.model.map(charts.MODEL_LABELS)
+    st.dataframe(show.sort_values("smape_pct").round(3), hide_index=True, width="stretch")
+    if seeds is not None and len(seeds):
+        agg = seeds.groupby("model")[["smape_pct", "mae_gwh", "rmse_gwh"]].agg(["mean", "std"])
+        agg.index = agg.index.map(charts.MODEL_LABELS)
+        st.caption(f"Robustness across {seeds.seed.nunique()} random seeds (mean / std)")
+        st.dataframe(agg.round(3), width="stretch")
+    if h1 is not None:
+        st.subheader("H1: paired per-county comparison (sMAPE, percentage points)")
+        h = h1[
+            [
+                "model_a",
+                "model_b",
+                "mean_diff",
+                "ci95_low",
+                "ci95_high",
+                "a_wins_counties",
+                "n_counties",
+            ]
+        ].copy()
+        for c in ("model_a", "model_b"):
+            h[c] = h[c].map(charts.MODEL_LABELS)
+        st.dataframe(h.round(3), hide_index=True, width="stretch")
+        note(
+            "Negative mean_diff means model A has lower error than model B. The 95% interval is a "
+            "bootstrap over counties; intervals that include 0 are inconclusive."
+        )
+
+
+# --------------------------------------------------------------------------------------
+def page_continuous() -> None:
+    st.title("Continuous learning")
+    note(
+        "Historical replay: each tick releases the next 3 months of real CEC data "
+        "(<b>simulation clock</b>), ingests them into Delta, retrains a federated candidate, and "
+        "promotes it only if it beats the current champion on the same recent window. "
+        "Wall-clock time is shown separately."
+    )
+    promos = try_table("gold_model_promotions")
+    live = live_forecasts()
+    if promos is None or promos.empty:
+        missing("gold_model_promotions", "energywise-continuous-learning")
+        return
+    promos = promos.sort_values("tick")
+    view = promos[
+        [
+            "tick",
+            "sim_clock",
+            "wall_clock_utc",
+            "new_months",
+            "retrained",
+            "candidate_version",
+            "candidate_smape",
+            "champion_smape",
+            "seasonal_naive_smape",
+            "promoted",
+            "champion_version_after",
+            "reason",
+        ]
+    ]
+    k1, k2, k3 = st.columns(3)
+    k1.metric("Simulation clock", f"{pd.Timestamp(promos.sim_clock.max()):%b %Y}")
+    k2.metric(
+        "Candidates trained / promoted",
+        f"{int(promos.retrained.sum())} / {int(promos.promoted.sum())}",
+    )
+    k3.metric("Current champion", f"v{int(promos.champion_version_after.dropna().iloc[-1])}")
+
+    import plotly.graph_objects as go
+
+    fig = go.Figure()
+    for col, name, color in (
+        ("candidate_smape", "Candidate", charts.BLUE),
+        ("champion_smape", "Champion (same window)", charts.LAVENDER),
+        ("seasonal_naive_smape", "Seasonal naive", charts.GRAY),
+    ):
+        fig.add_trace(
+            go.Scatter(
+                x=promos.sim_clock,
+                y=promos[col],
+                name=name,
+                mode="lines+markers",
+                line={"color": color},
+            )
+        )
+    pr = promos[promos.promoted]
+    fig.add_trace(
+        go.Scatter(
+            x=pr.sim_clock,
+            y=pr.candidate_smape,
+            mode="markers",
+            name="Promoted",
+            marker={"size": 14, "symbol": "star", "color": charts.GREEN},
+        )
+    )
+    fig.update_xaxes(title_text="Simulation clock (data month)")
+    fig.update_yaxes(title_text="sMAPE % on most recent 12 months")
+    st.plotly_chart(charts.layout(fig, "Candidate vs champion at each tick"), width="stretch")
+    st.dataframe(view, hide_index=True, width="stretch")
+
+    if live is not None:
+        gold = consumption()
+        st.subheader("Published champion forecasts vs actuals that arrived later")
+        clocks = sorted(live.sim_clock.unique())
+        pick = st.select_slider(
+            "Forecast published at simulation clock",
+            clocks,
+            value=clocks[max(0, len(clocks) - 4)],
+            format_func=lambda t: f"{pd.Timestamp(t):%b %Y}",
+        )
+        f = live[live.sim_clock == pick].groupby("period_month", as_index=False).predicted_gwh.sum()
+        hist = gold.groupby("period_month", as_index=False).total_gwh.sum()
+        hist = hist[hist.period_month >= pd.Timestamp(pick) - pd.DateOffset(years=3)]
+        st.plotly_chart(
+            charts.history_forecast_lines(
+                hist.rename(columns={"total_gwh": "value"}),
+                f.assign(model="federated_champion").rename(columns={"predicted_gwh": "value"}),
+                title="Statewide: actuals (solid) vs forecast published at the selected clock",
+            ),
+            width="stretch",
+        )
+
+
+# --------------------------------------------------------------------------------------
+def page_service_centers() -> None:
+    st.title("Service center planning")
+    note(
+        "<b>All operational data on this page is synthetic</b> (seeded simulation): service "
+        "centers, crews, incidents and response times are not real utility data. Travel time is a "
+        "straight-line distance approximation (x1.3 detour, 60 km/h), not a road network. Demand "
+        "forecasts are real model outputs, used as one of several weighted planning factors.",
+        "synthetic",
+    )
+    comp = try_table("gold_scenario_comparison")
+    cov = try_table("gold_county_coverage")
+    centers = try_table("sim_service_centers")
+    recs = try_table("gold_candidate_recommendations")
+    if comp is None or cov is None or centers is None or recs is None:
+        missing("gold_scenario_comparison", "energywise-optimize-service-centers")
+        return
+    labels = {
+        "baseline_static": "Baseline (static)",
+        "sites_only": "New sites only",
+        "forecast_informed": "Forecast-informed",
+    }
+    scenario = st.radio("Scenario", list(labels), index=2, horizontal=True, format_func=labels.get)
+    wide = comp.pivot_table(index="metric", columns="scenario", values="value")
+
+    def kpi(col, metric, label, fmt, better="lower"):
+        base, cur = wide.loc[metric, "baseline_static"], wide.loc[metric, scenario]
+        delta = cur - base
+        col.metric(
+            label,
+            fmt.format(cur),
+            None if scenario == "baseline_static" else fmt.format(delta),
+            delta_color="inverse" if better == "lower" else "normal",
+        )
+
+    k = st.columns(5)
+    kpi(k[0], "avg_response_min", "Avg response", "{:,.0f} min")
+    kpi(k[1], "pct_within_threshold", "Within 90 min", "{:.1f}%", better="higher")
+    kpi(k[2], "total_dispatch_distance_km", "Dispatch distance", "{:,.0f} km")
+    kpi(k[3], "capacity_utilization_max", "Peak utilization", "{:.2f}")
+    kpi(k[4], "n_underserved_counties", "Underserved counties", "{:.0f}")
+
+    c = centers.copy()
+    c["marker_kind"] = "candidate"
+    c.loc[c.site_type == "existing", "marker_kind"] = "existing"
+    c.loc[c.selected & (scenario != "baseline_static"), "marker_kind"] = "selected"
+    c["hover"] = (
+        c.center_id
+        + " - "
+        + c.county_name.str.title()
+        + c.marker_kind.map(
+            {"existing": " (existing)", "candidate": " (candidate)", "selected": " (recommended)"}
+        )
+    )
+    incidents = try_table(
+        "sim_incidents", where="incident_set = 'holdout' AND rand() < 0.08", columns="lat, lon"
+    )
+    st.plotly_chart(
+        charts.scenario_map(
+            cov[cov.scenario == scenario],
+            county_geojson(),
+            c,
+            incidents,
+            title=f"{labels[scenario]}: simulated response time by county",
+        ),
+        width="stretch",
+    )
+
+    st.subheader("Candidate site recommendations")
+    factors = [
+        "forecast_demand",
+        "demand_growth",
+        "incident_frequency",
+        "incident_severity",
+        "coverage_gap",
+        "capacity_pressure",
+    ]
+    r = recs.sort_values("rank")
+    table = r[
+        [
+            "rank",
+            "center_id",
+            "county_name",
+            "score",
+            "selected",
+            "nearest_existing_km",
+            "incidents_in_radius",
+            "forecast_growth_pct",
+        ]
+    ].copy()
+    table["county_name"] = table.county_name.str.title()
+    st.dataframe(table.round(3), hide_index=True, width="stretch", height=280)
+    pick = st.selectbox(
+        "Explain a candidate",
+        r.center_id,
+        format_func=lambda cid: (
+            f"{cid} - {r.set_index('center_id').loc[cid, 'county_name'].title()}"
+        ),
+    )
+    rec = r.set_index("center_id").loc[pick].copy()
+    rec["center_id"] = pick
+    left, right = st.columns([1.2, 1])
+    with left:
+        st.plotly_chart(charts.contribution_bars(rec, factors), width="stretch")
+    with right:
+        st.markdown(f"**Explanation**\n\n{rec['explanation']}")
+        st.caption(f"Forecast source: {rec['forecast_source']}")
+
+
+# --------------------------------------------------------------------------------------
+def page_genie() -> None:
+    st.title("Genie assistant")
+    note(
+        "Ask questions in natural language. Genie answers by writing SQL over curated Unity "
+        "Catalog views of this project's results. Check the generated SQL behind each answer."
+    )
+    sid = genie.space_id()
+    if not sid:
+        st.warning(
+            "No Genie space is configured for this app (ENERGYWISE_GENIE_SPACE_ID). "
+            "Example questions below use fixed fallback queries instead."
+        )
+    st.session_state.setdefault("genie_history", [])
+    st.session_state.setdefault("genie_conversation", None)
+
+    cols = st.columns(len(genie.EXAMPLE_QUESTIONS))
+    clicked = None
+    for col, q in zip(cols, genie.EXAMPLE_QUESTIONS, strict=True):
+        if col.button(q, width="stretch"):
+            clicked = q
+    typed = st.chat_input("Ask about consumption, forecasts, models or service coverage")
+    question = typed or clicked
+    if st.session_state.genie_history and st.button("New conversation"):
+        st.session_state.genie_history, st.session_state.genie_conversation = [], None
+        st.rerun()
+
+    if question:
+        reply = None
+        if sid:
+            try:
+                with st.spinner("Genie is thinking..."):
+                    reply = genie.ask(question, st.session_state.genie_conversation)
+                st.session_state.genie_conversation = reply.conversation_id
+            except Exception as exc:  # noqa: BLE001 - show a clear fallback instead
+                st.error(f"Genie is unavailable right now ({type(exc).__name__}).")
+        if reply is None:
+            reply = genie.fallback(question)
+            if reply is None:
+                reply = genie.GenieReply(
+                    text="Genie is unavailable, and fallback answers exist only for the example "
+                    "questions. No answer was generated.",
+                    source="fallback",
+                )
+        st.session_state.genie_history.append((question, reply))
+
+    for q, r in st.session_state.genie_history:
+        with st.chat_message("user"):
+            st.write(q)
+        with st.chat_message("assistant"):
+            if r.source == "fallback":
+                st.caption("Fallback (fixed query, not Genie)")
+            if r.text:
+                st.markdown(r.text)
+            if r.table is not None:
+                st.dataframe(r.table, hide_index=True, width="stretch")
+            if r.sql:
+                with st.expander("SQL"):
+                    st.code(r.sql, language="sql")
+
+
+PAGES = [
+    st.Page(page_overview, title="Overview", icon=":material/map:", default=True),
+    st.Page(page_forecasting, title="Demand forecasting", icon=":material/show_chart:"),
+    st.Page(page_federated, title="Federated learning", icon=":material/hub:"),
+    st.Page(page_continuous, title="Continuous learning", icon=":material/autorenew:"),
+    st.Page(
+        page_service_centers, title="Service center planning", icon=":material/home_repair_service:"
+    ),
+    st.Page(page_genie, title="Genie assistant", icon=":material/forum:"),
+]
+with st.sidebar:
+    st.markdown("### ⚡ EnergyWise AI")
+    st.caption(
+        "Federated demand forecasting and service-center planning for California. "
+        "Research prototype."
+    )
+st.navigation(PAGES).run()
