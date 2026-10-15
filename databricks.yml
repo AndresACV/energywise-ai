@@ -14,6 +14,13 @@ variables:
   schema:
     description: Unity Catalog schema for EnergyWise tables
     default: energywise_dev
+  warehouse_id:
+    description: SQL warehouse for the app and Genie
+    lookup:
+      warehouse: Serverless Starter Warehouse
+  genie_space_id:
+    description: Genie space created by scripts/create_genie_space.py
+    default: 01f1c83738801d06a6dd6892e0becfa2
 
 artifacts:
   energywise_wheel:

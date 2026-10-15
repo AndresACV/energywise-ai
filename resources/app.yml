@@ -1,0 +1,37 @@
+resources:
+  apps:
+    energywise_app:
+      name: energywise-ai
+      description: >
+        EnergyWise AI dashboard: California county demand map, forecasts, federated learning
+        results, continuous learning, synthetic service-center planning and a Genie assistant.
+      source_code_path: ../app
+      config:
+        command: ["streamlit", "run", "app.py"]
+        env:
+          - name: DATABRICKS_WAREHOUSE_ID
+            value_from: sql-warehouse
+          - name: ENERGYWISE_GENIE_SPACE_ID
+            value_from: genie-space
+          - name: ENERGYWISE_CATALOG
+            value: ${var.catalog}
+          - name: ENERGYWISE_SCHEMA
+            value: ${var.schema}
+      resources:
+        - name: sql-warehouse
+          description: Serverless SQL warehouse used to read Gold tables
+          sql_warehouse:
+            id: ${var.warehouse_id}
+            permission: CAN_USE
+        - name: genie-space
+          description: EnergyWise Genie space over curated views
+          genie_space:
+            name: EnergyWise AI Genie
+            space_id: ${var.genie_space_id}
+            permission: CAN_RUN
+        - name: county-boundaries
+          description: Read official county GeoJSON from the existing raw volume
+          uc_securable:
+            securable_full_name: ${var.catalog}.${var.schema}.raw
+            securable_type: VOLUME
+            permission: READ_VOLUME

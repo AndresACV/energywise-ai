@@ -12,33 +12,57 @@ platform, using California as the case study.
 
 ## Status
 
-| Milestone | Status |
+Observed 2026-10-14 (America/Costa_Rica): the development app is deployed and
+running. Open [EnergyWise AI](https://energywise-ai-7474648966717601.aws.databricksapps.com)
+with an authorized workspace account. This is a research prototype, not a
+production-readiness claim.
+
+| Component | Verified state |
 |---|---|
-| 1. Environment & repository | ✅ |
-| 2. Data foundation (real CEC data → Bronze/Silver/Gold, county map) | ✅ locally · Databricks job defined & validated, not deployed |
-| 3–9. Forecasting, Flower FL, continuous learning, optimization, App, Genie, deployment | planned — see [docs/implementation_plan.md](docs/implementation_plan.md) |
+| Data foundation | 33 prepared tables/views; real CEC history covers 58 counties, 2008–2024 |
+| Forecasting and federated learning | Model outputs and backtests available; five regional clients, 40 FL rounds |
+| Continuous learning | Historical replay includes promotions and rejected candidates; scheduled execution is **PAUSED** |
+| Service-center planning | Synthetic scenarios and recommendations available; approximate travel only |
+| App and Genie | App deployment **SUCCEEDED**, application **RUNNING**; warehouse, Genie and volume resources configured |
+| Acceptance checks | Offline tests **102 passed, 1 network deselected**; network test **1 passed**; Ruff and bundle validation passed. All six deployed pages and live Genie were exercised in the browser |
+
+After user sign-in, all six deployed pages populated without UI exceptions.
+The county choropleth, historical/replay controls, Bay Area forecasting filter,
+FL tables, continuous-learning history and service-scenario switch worked. Live
+Genie generated SQL over a curated view and returned a nonempty table without
+fallback, proving the exercised app-principal SQL/Genie paths.
+
+Visual inspection covered a narrow **428 px viewport** only: long Plotly titles
+may clip and maps are small. Broad desktop/mobile visual correctness and
+production readiness are not established. See the
+[deployment evidence and limitations](docs/deployment.md) and
+[implementation status](docs/implementation_plan.md).
 
 ## Data
 
 - **Real:** California Energy Commission monthly electricity consumption by county
   (2008-01 → 2024-12, 58 counties, GWh) and official CA county boundaries.
-- **Synthetic (later):** service centers, crews, incidents — always flagged
-  `is_synthetic = true`; never presented as real utility data.
+- **Synthetic:** service centers, crews, incidents — always flagged
+  `is_synthetic = true`; never presented as real utility data. Travel times are
+  straight-line approximations, not road-network routing.
+- **Predicted:** full-history model forecasts for 2025 are not measurements.
+  Continuous-learning forecasts are historical replays labeled with their
+  simulation origin and prediction horizon.
 
 Schemas, quirks and licenses: [docs/data_sources.md](docs/data_sources.md).
 
 ## Repository layout
 
 ```
-app/                     Databricks App (Streamlit) - Milestone 7
+app/                     six-page Databricks App (Streamlit + Plotly)
 src/energywise/
   common/                config, logging, county FIPS reference
   ingestion/             source registry, hashed downloads, CEC + boundary readers
   processing/            silver / gold transforms, validation, pipeline
   visualization/         Plotly county choropleth
   jobs/                  Databricks job entry points
-  forecasting/ federated/ optimization/ simulation/   (upcoming milestones)
-resources/               bundle resources (jobs)
+  forecasting/ federated/ optimization/ simulation/   model and planning logic
+resources/               bundle resources (jobs and app)
 scripts/                 local utilities
 tests/                   pytest suite
 docs/                    architecture, data, workspace, plan
@@ -80,19 +104,25 @@ reference), `tables/data_quality_checks.csv`, and `outputs/county_demand_map.htm
 ```powershell
 databricks auth login --profile dev          # once; never commit tokens
 databricks bundle validate -t dev
-databricks bundle deploy -t dev              # creates the job; does not run it
+databricks bundle deploy -t dev              # creates/updates resources; does not run jobs
 databricks bundle run energywise_ingest_medallion -t dev
 ```
 
-The job (serverless, environment v3) writes to `workspace.energywise_dev` by default;
+The ingestion job (serverless, environment v3) writes to `workspace.energywise_dev` by default;
 override with `--var catalog=<c> --var schema=<s>`. Workspace capability notes:
-[docs/workspace_capabilities.md](docs/workspace_capabilities.md).
+[docs/workspace_capabilities.md](docs/workspace_capabilities.md). For the existing
+app and its least-privilege configuration, see [deployment](docs/deployment.md);
+do not rerun deployment commands merely to open it.
 
 ## Honest limitations
 
 - Federated learning is **simulated** on one machine (data partitions as clients); it
   does not demonstrate physical isolation, network effects or formal privacy.
-- No accuracy or business-impact claims are made until experiments are run and documented.
+- H1 and H2 are empirical hypotheses, not guaranteed outcomes. Model-comparison
+  results are scoped to the recorded splits, metrics and seeds; synthetic scenario
+  gains do not establish real-world utility impact.
+- Current passing checks do not establish production hardening, restart
+  persistence, load capacity, complete visual acceptance or release approval.
 - CAISO hourly data is not mapped to counties (no defensible mapping exists).
 
 ## License

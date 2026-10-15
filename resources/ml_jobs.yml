@@ -1,0 +1,56 @@
+# Training and test jobs. Serverless (environment v3, Python 3.12, aarch64).
+# torch is pinned to the CPU build from the PyTorch index to avoid pulling CUDA wheels.
+resources:
+  jobs:
+    energywise_train_forecasting:
+      name: energywise-train-forecasting
+      description: >
+        H1 experiment: seasonal-naive vs local vs centralized vs federated (Flower FedAvg,
+        5 simulated regional clients) monthly county demand forecasters. Logs to MLflow and
+        writes Gold result tables. Manual trigger.
+      max_concurrent_runs: 1
+      tags:
+        project: energywise-ai
+        layer: ml
+      tasks:
+        - task_key: train_forecasting
+          environment_key: ml
+          python_wheel_task:
+            package_name: energywise
+            entry_point: energywise-train
+            parameters: ["--catalog", "${var.catalog}", "--schema", "${var.schema}"]
+      environments:
+        - environment_key: ml
+          spec:
+            environment_version: "3"
+            dependencies:
+              - ../dist/*.whl
+              - --extra-index-url https://download.pytorch.org/whl/cpu
+              - torch==2.6.0+cpu
+              - flwr[simulation]==1.40.0
+              - mlflow>=3.0
+
+    energywise_tests:
+      name: energywise-tests
+      description: Runs the full pytest suite (including torch/Flower tests) on serverless.
+      max_concurrent_runs: 1
+      tags:
+        project: energywise-ai
+        layer: ci
+      tasks:
+        - task_key: pytest
+          environment_key: ml
+          spark_python_task:
+            python_file: ../scripts/run_pytest.py
+            parameters: ["${workspace.file_path}"]
+      environments:
+        - environment_key: ml
+          spec:
+            environment_version: "3"
+            dependencies:
+              - ../dist/*.whl
+              - --extra-index-url https://download.pytorch.org/whl/cpu
+              - torch==2.6.0+cpu
+              - flwr[simulation]==1.40.0
+              - mlflow>=3.0
+              - pytest>=8

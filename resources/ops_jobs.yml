@@ -1,0 +1,64 @@
+resources:
+  jobs:
+    energywise_optimize_service_centers:
+      name: energywise-optimize-service-centers
+      description: >
+        H2: generates SYNTHETIC operations (centers, crews, incidents) and compares static vs
+        forecast-informed service-center/crew allocation using federated demand forecasts.
+      max_concurrent_runs: 1
+      tags:
+        project: energywise-ai
+        layer: optimization
+      tasks:
+        - task_key: optimize
+          environment_key: default
+          python_wheel_task:
+            package_name: energywise
+            entry_point: energywise-optimize
+            parameters: ["--catalog", "${var.catalog}", "--schema", "${var.schema}"]
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "3"
+            dependencies:
+              - ../dist/*.whl
+
+    energywise_continuous_learning:
+      name: energywise-continuous-learning
+      description: >
+        Continuous-learning replay: each run advances the SIMULATION clock by 3 months of real
+        CEC history, ingests it (Delta MERGE), retrains a federated candidate when enough new
+        data arrived, and promotes it to the UC 'champion' alias only if it beats the champion.
+        The schedule is PAUSED by default (1 tick per run); unpause to replay automatically.
+      max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: UTC
+        pause_status: PAUSED
+      tags:
+        project: energywise-ai
+        layer: ml
+      parameters:
+        - name: ticks
+          default: "1"
+        - name: reset
+          default: "false"
+      tasks:
+        - task_key: replay_tick
+          environment_key: ml
+          python_wheel_task:
+            package_name: energywise
+            entry_point: energywise-continuous
+            parameters:
+              ["--catalog", "${var.catalog}", "--schema", "${var.schema}",
+               "--ticks", "{{job.parameters.ticks}}", "--reset", "{{job.parameters.reset}}"]
+      environments:
+        - environment_key: ml
+          spec:
+            environment_version: "3"
+            dependencies:
+              - ../dist/*.whl
+              - --extra-index-url https://download.pytorch.org/whl/cpu
+              - torch==2.6.0+cpu
+              - flwr[simulation]==1.40.0
+              - mlflow>=3.0

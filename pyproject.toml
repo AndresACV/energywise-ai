@@ -16,15 +16,18 @@ dependencies = [
 
 [project.optional-dependencies]
 viz = ["plotly>=5.20"]
-ml = ["torch>=2.3", "flwr[simulation]>=1.20", "mlflow>=2.14"]
-app = ["streamlit>=1.35", "plotly>=5.20", "databricks-sdk>=0.30"]
+ml = ["torch>=2.3", "flwr[simulation]>=1.21", "mlflow>=3.0"]
+app = ["streamlit>=1.40", "plotly>=5.24", "databricks-sdk>=0.40", "databricks-sql-connector>=4.0"]
 geo = ["geopandas>=1.0"]
 
 [project.scripts]
 energywise-ingest = "energywise.jobs.ingest_medallion:main"
+energywise-train = "energywise.jobs.train_forecasting:main"
+energywise-continuous = "energywise.jobs.continuous_learning:main"
+energywise-optimize = "energywise.jobs.optimize_service_centers:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.5", "plotly>=5.20"]
+dev = ["pytest>=8", "ruff>=0.5", "plotly>=5.20", "databricks-sdk>=0.30"]
 
 [build-system]
 requires = ["hatchling"]
