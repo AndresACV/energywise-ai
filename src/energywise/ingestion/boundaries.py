@@ -9,6 +9,7 @@ from typing import Any
 import pandas as pd
 
 from energywise.common.counties import COUNTY_FIPS, normalize_county_name
+from energywise.common.regions import REGION_LABELS, REGION_OF_COUNTY
 
 GEOID_PROPERTY = "CENSUS_GEOID"
 NAME_PROPERTY = "CDT_NAME_SHORT"
@@ -38,7 +39,10 @@ def county_reference(geojson: dict[str, Any]) -> pd.DataFrame:
                 "area_sq_mi": p.get("AREA_SQMI"),
             }
         )
-    return pd.DataFrame(rows).sort_values("county_fips").reset_index(drop=True)
+    ref = pd.DataFrame(rows).sort_values("county_fips").reset_index(drop=True)
+    ref["region"] = ref["county_name"].map(REGION_OF_COUNTY)  # federated client partition
+    ref["region_label"] = ref["region"].map(REGION_LABELS)
+    return ref
 
 
 def validate_against_static_reference(ref: pd.DataFrame) -> None:

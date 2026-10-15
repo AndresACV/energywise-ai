@@ -30,6 +30,8 @@ from energywise.ingestion.boundaries import (
 from energywise.ingestion.cec import read_cec_workbook, to_bronze
 from energywise.ingestion.download import DownloadedFile, download
 from energywise.ingestion.sources import CA_COUNTY_BOUNDARIES, CEC_ELEC_COUNTY_MONTHLY
+from energywise.jobs.spark_io import spark as _spark
+from energywise.jobs.spark_io import to_spark_safe as _to_spark_safe
 from energywise.processing.pipeline import build_medallion
 from energywise.processing.validation import results_frame
 
@@ -51,21 +53,6 @@ TABLE_COMMENTS = {
     "ref_ca_county": "Reference: California counties from official CA Open Data boundaries.",
     "data_quality_checks": "Validation results per ingestion run.",
 }
-
-
-def _spark():  # pragma: no cover - only available on Databricks / databricks-connect
-    from pyspark.sql import SparkSession
-
-    return SparkSession.builder.getOrCreate()
-
-
-def _to_spark_safe(df: pd.DataFrame) -> pd.DataFrame:
-    """Cast pandas string extension dtypes to object so Arrow conversion is predictable."""
-    out = df.copy()
-    for col in out.columns:
-        if pd.api.types.is_string_dtype(out[col]) and out[col].dtype != object:
-            out[col] = out[col].astype(object)
-    return out
 
 
 def _stage_to_volume(f: DownloadedFile, volume_dir: Path) -> None:

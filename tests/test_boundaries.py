@@ -28,6 +28,7 @@ def _collection(items) -> dict:
 def test_reference_matches_static_table():
     ref = county_reference(_collection(COUNTY_FIPS.items()))
     assert len(ref) == 58
+    assert ref["region"].notna().all() and ref["region"].nunique() == 5
     validate_against_static_reference(ref)
 
 

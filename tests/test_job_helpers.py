@@ -1,6 +1,6 @@
 import pandas as pd
 
-from energywise.jobs.ingest_medallion import _to_spark_safe
+from energywise.jobs.spark_io import to_spark_safe as _to_spark_safe
 
 
 def test_to_spark_safe_casts_string_extension_dtypes_only():
