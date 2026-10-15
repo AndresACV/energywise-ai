@@ -1,0 +1,29 @@
+resources:
+  jobs:
+    energywise_ingest_medallion:
+      name: energywise-ingest-medallion
+      description: >
+        Downloads real CEC monthly county electricity data and official CA county
+        boundaries, then builds Bronze/Silver/Gold Delta tables in Unity Catalog.
+        Serverless; processes ~80k rows. No schedule (manual trigger only for now).
+      max_concurrent_runs: 1
+      tags:
+        project: energywise-ai
+        layer: medallion
+      tasks:
+        - task_key: ingest_medallion
+          environment_key: default
+          python_wheel_task:
+            package_name: energywise
+            entry_point: energywise-ingest
+            parameters:
+              - --catalog
+              - ${var.catalog}
+              - --schema
+              - ${var.schema}
+      environments:
+        - environment_key: default
+          spec:
+            environment_version: "3"
+            dependencies:
+              - ../dist/*.whl

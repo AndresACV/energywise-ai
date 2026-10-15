@@ -1,0 +1,154 @@
+"""Databricks job: ingest real CEC + boundary data and build Delta medallion tables in UC.
+
+Idempotency:
+* Raw files are copied to the UC volume `<catalog>.<schema>.raw`.
+* Bronze is append-only, keyed by the source file SHA-256: re-running with an unchanged
+  source file does not duplicate rows.
+* Silver/Gold/reference tables are deterministically rebuilt (overwrite) from the
+  current source snapshot.
+* Data-quality check results are appended per run for auditability.
+"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import tempfile
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pandas as pd
+
+from energywise.common.config import Settings, load_settings
+from energywise.common.logging import get_logger
+from energywise.ingestion.boundaries import (
+    county_reference,
+    load_geojson,
+    validate_against_static_reference,
+)
+from energywise.ingestion.cec import read_cec_workbook, to_bronze
+from energywise.ingestion.download import DownloadedFile, download
+from energywise.ingestion.sources import CA_COUNTY_BOUNDARIES, CEC_ELEC_COUNTY_MONTHLY
+from energywise.processing.pipeline import build_medallion
+from energywise.processing.validation import results_frame
+
+log = get_logger(__name__)
+
+TABLE_COMMENTS = {
+    "bronze_cec_elec_county_monthly": (
+        "Bronze: raw CEC monthly county electricity records (GWh) as delivered, with "
+        "provenance columns. REAL public data (California Energy Commission)."
+    ),
+    "silver_cec_elec_county_monthly": (
+        "Silver: CEC consumption standardized to one row per county (Census FIPS) x month "
+        "x sector (residential / non_residential), GWh. REAL data."
+    ),
+    "gold_county_monthly_consumption": (
+        "Gold: historical monthly electricity consumption per California county in GWh "
+        "(residential, non-residential, total). data_type='historical'. REAL CEC data."
+    ),
+    "ref_ca_county": "Reference: California counties from official CA Open Data boundaries.",
+    "data_quality_checks": "Validation results per ingestion run.",
+}
+
+
+def _spark():  # pragma: no cover - only available on Databricks / databricks-connect
+    from pyspark.sql import SparkSession
+
+    return SparkSession.builder.getOrCreate()
+
+
+def _to_spark_safe(df: pd.DataFrame) -> pd.DataFrame:
+    """Cast pandas string extension dtypes to object so Arrow conversion is predictable."""
+    out = df.copy()
+    for col in out.columns:
+        if pd.api.types.is_string_dtype(out[col]) and out[col].dtype != object:
+            out[col] = out[col].astype(object)
+    return out
+
+
+def _stage_to_volume(f: DownloadedFile, volume_dir: Path) -> None:
+    volume_dir.mkdir(parents=True, exist_ok=True)
+    for p in (f.path, f.path.with_suffix(f.path.suffix + ".manifest.json")):
+        shutil.copyfile(p, volume_dir / p.name)
+
+
+def run(settings: Settings, *, force_download: bool = False) -> None:  # pragma: no cover
+    spark = _spark()
+    cat, sch = settings.catalog, settings.schema
+    spark.sql(f"CREATE SCHEMA IF NOT EXISTS {cat}.{sch}")
+    spark.sql(f"CREATE VOLUME IF NOT EXISTS {cat}.{sch}.raw")
+    volume_dir = Path(f"/Volumes/{cat}/{sch}/raw")
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        cec = download(
+            CEC_ELEC_COUNTY_MONTHLY.name, settings.cec_elec_county_monthly_url,
+            tmp_dir / "cec_elec_county_monthly.xlsx",
+            timeout_seconds=settings.http_timeout_seconds, force=force_download,
+        )  # fmt: skip
+        geo = download(
+            CA_COUNTY_BOUNDARIES.name, settings.county_boundaries_url,
+            tmp_dir / "ca_county_boundaries.geojson",
+            timeout_seconds=settings.http_timeout_seconds, force=force_download,
+        )  # fmt: skip
+        _stage_to_volume(cec, volume_dir)
+        _stage_to_volume(geo, volume_dir)
+
+        ref = county_reference(load_geojson(geo.path))
+        validate_against_static_reference(ref)
+        bronze = to_bronze(read_cec_workbook(cec.path), cec)
+
+    tables = build_medallion(bronze)
+
+    bronze_table = settings.table("bronze_cec_elec_county_monthly")
+    already_loaded = spark.catalog.tableExists(bronze_table) and (
+        spark.table(bronze_table).where(f"source_sha256 = '{cec.sha256}'").limit(1).count() > 0
+    )
+    if already_loaded:
+        log.info("Bronze already contains source snapshot %s; skipping append", cec.sha256[:12])
+    else:
+        spark.createDataFrame(_to_spark_safe(bronze)).write.format("delta").mode(
+            "append"
+        ).saveAsTable(bronze_table)
+        log.info("Appended %d bronze rows to %s", len(bronze), bronze_table)
+
+    run_id = uuid.uuid4().hex
+    checks = results_frame(tables.checks).assign(
+        run_id=run_id,
+        source_sha256=cec.sha256,
+        checked_at_utc=pd.Timestamp(datetime.now(UTC)).tz_localize(None),
+    )
+    overwrite = {
+        "silver_cec_elec_county_monthly": tables.silver,
+        "gold_county_monthly_consumption": tables.gold_consumption,
+        "ref_ca_county": ref,
+    }
+    for name, df in overwrite.items():
+        spark.createDataFrame(_to_spark_safe(df)).write.format("delta").mode("overwrite").option(
+            "overwriteSchema", "true"
+        ).saveAsTable(settings.table(name))
+        log.info("Wrote %d rows to %s", len(df), settings.table(name))
+    spark.createDataFrame(_to_spark_safe(checks)).write.format("delta").mode("append").option(
+        "mergeSchema", "true"
+    ).saveAsTable(settings.table("data_quality_checks"))
+
+    for name, comment in TABLE_COMMENTS.items():
+        escaped = comment.replace("'", "\\'")
+        spark.sql(f"COMMENT ON TABLE {settings.table(name)} IS '{escaped}'")
+    log.info("Medallion build complete (run_id=%s)", run_id)
+
+
+def main() -> None:  # pragma: no cover
+    parser = argparse.ArgumentParser(description="EnergyWise medallion ingestion")
+    parser.add_argument("--catalog", default=None)
+    parser.add_argument("--schema", default=None)
+    parser.add_argument("--force-download", action="store_true")
+    args = parser.parse_args()
+    overrides = {k: v for k, v in {"catalog": args.catalog, "schema": args.schema}.items() if v}
+    run(load_settings(**overrides), force_download=args.force_download)
+
+
+if __name__ == "__main__":  # pragma: no cover
+    main()

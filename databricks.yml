@@ -1,0 +1,29 @@
+# EnergyWise AI - Declarative Automation Bundle
+# Validate: databricks bundle validate -t dev
+# Deploy:   databricks bundle deploy -t dev      (creates/updates resources; no job runs)
+bundle:
+  name: energywise-ai
+
+include:
+  - resources/*.yml
+
+variables:
+  catalog:
+    description: Unity Catalog catalog for EnergyWise tables
+    default: workspace
+  schema:
+    description: Unity Catalog schema for EnergyWise tables
+    default: energywise_dev
+
+artifacts:
+  energywise_wheel:
+    type: whl
+    build: uv build --wheel
+    path: .
+
+targets:
+  dev:
+    mode: development
+    default: true
+    workspace:
+      profile: dev

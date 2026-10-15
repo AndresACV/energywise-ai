@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Generated datasets and outputs (never commit data)
+data/
+mlruns/
+*.parquet
+*.xlsx
+*.geojson
+!tests/fixtures/*.geojson
+
+# Secrets and local configuration
+.env
+.databrickscfg
+*.pem
+
+# Databricks bundle state
+.databricks/
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
