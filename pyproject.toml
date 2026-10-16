@@ -16,8 +16,8 @@ dependencies = [
 
 [project.optional-dependencies]
 viz = ["plotly>=5.20"]
-ml = ["torch>=2.3", "flwr[simulation]>=1.21", "mlflow>=3.0"]
-app = ["streamlit>=1.40", "plotly>=5.24", "databricks-sdk>=0.40", "databricks-sql-connector>=4.0"]
+ml = ["torch>=2.3,<3", "flwr[simulation]>=1.21,<2", "mlflow>=3.0,<4"]
+app = ["streamlit>=1.40,<2", "plotly>=5.24", "databricks-sdk>=0.40,<1", "databricks-sql-connector>=4.0,<5"]
 geo = ["geopandas>=1.0"]
 
 [project.scripts]
@@ -27,10 +27,11 @@ energywise-continuous = "energywise.jobs.continuous_learning:main"
 energywise-optimize = "energywise.jobs.optimize_service_centers:main"
 
 [dependency-groups]
-dev = ["pytest>=8", "ruff>=0.5", "plotly>=5.20", "databricks-sdk>=0.30"]
+dev = ["uv==0.12.24", "pytest>=8", "ruff>=0.5", "plotly>=5.20", "databricks-sdk>=0.30"]
+security = ["pip-audit==2.10.1"]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.32.4"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
@@ -47,3 +48,21 @@ target-version = "py311"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
+
+[tool.uv]
+required-version = ">=0.11.29,<0.14"
+# Flower 1.40.0 pins vulnerable Ray 2.55.1. The narrow fixed minor is verified
+# with the actual Flower end-to-end regression (PYSEC-2026-2273).
+override-dependencies = ["ray>=2.56.0,<2.57"]
+
+# CPU training is sufficient for this small research dataset and keeps CI free
+# of CUDA runtime downloads. The app export excludes the ML extra entirely.
+[tool.uv.sources]
+torch = [
+    { index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" },
+]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

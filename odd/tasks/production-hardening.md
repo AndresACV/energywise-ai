@@ -1,0 +1,30 @@
+# Production hardening
+
+## Objective and scope
+Prepare the published EnergyWise research application for a controlled production release: reproducible dependencies, bounded fail-closed runtime, and isolated app-only deployment contract. User authorized push and preparation, and confirmed proceeding with configured Git credentials. Existing prototype branch was pushed and remote SHA verified at ec2ed34b603da32b51edb52df6af65262b5ec14b. Do not equate preparation with production deployment or operational utility data.
+
+## Authorization and constraints
+Work on codex/energywise-completion, push scoped commits to existing origin https://github.com/AndresACV/energywise-ai.git with configured Git credential. No force-push, main modification, PR or merge. Existing Databricks dev profile/host authorization remains limited to the known development workspace. No new production host/principal/budget is invented or probed; no production deployment, new costly infrastructure or automatic job activation. Keep research provenance, synthetic operations and approximate travel explicit. Native review OFF globally by explicit user request: no review lifecycle/consent/reactivation; ordinary verification remains required.
+
+## Evidence and intended decisions
+Audit found floating app dependencies, incomplete documented full-test setup, development runtime fallbacks/automatic warehouse choice, unbounded SQL results and session history, long Genie waits/raw errors, absent CI and no isolated production contract. Prefer small pure validated settings and synchronous bounded client lifecycles over a new framework. Resource ceilings are configurable safeguards, not promised SLOs. Preserve live development app until a separately authorized deployment; publishing source is not automatic deployment.
+
+## Tasks
+- [x] PH1 Reproducible dependency contract and clean CI. Route delegated: manifest/lock/generated requirements/tests/workflow require one writer. Pin exported app requirements from authoritative uv lock; explicit full ML/app test setup; clean credential-free CI with lint/tests/lock/build, vulnerability/secret checks. Acceptance: observed deterministic RED then GREEN contract tests, actual fresh environment sync/full suite and honest audit results. No skipped ML success accepted. Checks: focused contract pytest, uv export contract, fresh uv sync --locked --extra ml --extra app, Ruff, full pytest, lock check and wheel build. Rollback: manifest/lock/export/workflow/test contract as one unit.
+- [ ] PH2 Fail-closed, bounded app runtime. Route delegated: settings/data/Genie/UI/tests form one security-related unit. Explicit resource configuration, validated identifiers, no arbitrary warehouse fallback, per-operation closed SQL connections, bounded results/cache/input/history/waits/retries; safe UI errors. Preserve missing-table empty states and honest totals. Acceptance: fake-client RED/GREEN for invalid config, overflow, cancellation/closure, redaction, history. Checks: runtime + overview regressions, Ruff/full suite. No dev deployment assumed. Rollback: runtime/data/Genie/UI/tests/config together.
+- [ ] PH3 Isolated production contract and runbook. Route delegated: separate production bundle, pure offline validator/tests/docs. Keep development config identity/resources intact; explicit prod destination/identity/resources/root, app-only, no jobs/schedules, reject dev reuse and unsafe roots before remote calls. Acceptance: deterministic RED/GREEN plus offline missing-value rejection; operator promotion/rollback/monitoring/provenance/readiness evidence and blockers explicit. Checks: production contract tests, fail-closed offline preflight, Ruff/full suite, isolated bundle structural validation. Rollback: prod-only contract/validator/docs and app-name parameterization; no remote reversal.
+
+## Delivery
+Continue auto-chain / feature-branch-chain selected through prior user delegation. Approximately 1000-1600 authored lines forecast across three cohesive units; generated lock/requirements excluded. About400 is advisory task heuristic; do not split integrated tests artificially or minify. No PR created; oversized future PRs need size:exception recommendation or meaningful slices. Scoped Conventional Commits with tests/docs; no AI attribution. No source push until checks and secret sanity pass for that work unit. Independent verifier after writer, with parent one-command spot check. Production release remains blocked until named authorized destination/principal/access, operational owner/SLO/budget and complete release acceptance; do not create those by assumption.
+
+## Initial verification boundary
+Prior prototype:102offline tests+1networktest,Ruff,lock/build,bundlevalidation passed;6deployedpages/liveGenie verified at428px. This is historical baseline, not new production proof. Initial existing9commits pushed successfully; production tasks start incomplete.
+
+## PH1 evidence (2026-10-15)
+- User redirected delivery to main directly, no subagents; PH1 committed and pushed to origin/main.
+- Fresh environment created from scratch with `uv sync --locked --extra ml --extra app --group security` (uv 0.11.29, Python 3.11): lock check, export contract, `--require-ml` imports (torch 2.14.1+cpu, flwr 1.40.0, mlflow 3.17.1, streamlit 1.66.0), Ruff, full pytest 111 passed / 1 network test deselected, wheel build all passed.
+- Strict pip-audit found PYSEC-2026-4114 (CVE-2026-49265, oauthlib 3.3.1, fix 4.0.0). No compatible fix: databricks-sql-connector 4.6.0 (latest) requires oauthlib<4. Advisory is server-side PKCE verification; EnergyWise uses oauthlib only as a client through the connector. User chose a documented acceptance bound to oauthlib==3.3.1 and databricks-sql-connector==4.6.0 that fails closed when either changes. Audit then reported no other known vulnerabilities.
+- Gitleaks not run locally (not installed); manual scan of PH1 files found no credentials. CI runs gitleaks history/dir scans.
+
+## Next step
+Confirm the first GitHub Actions run on main is green, then PH2 fail-closed bounded app runtime.
