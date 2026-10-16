@@ -12,37 +12,35 @@ platform, using California as the case study.
 
 ## Status
 
-Observed 2026-10-14 (America/Costa_Rica): the development app is deployed and
-running. Open [EnergyWise AI](https://energywise-ai-7474648966717601.aws.databricksapps.com)
-with an authorized workspace account. This is a research prototype, not a
-production-readiness claim.
+Updated 2026-10-15. The research prototype is complete and the development app is
+deployed and running. Open [EnergyWise AI](https://energywise-ai-7474648966717601.aws.databricksapps.com)
+with an authorized workspace account. It is a research prototype, not a production
+release.
 
 | Component | Verified state |
 |---|---|
-| Data foundation | 33 prepared tables/views; real CEC history covers 58 counties, 2008–2024 |
+| Data foundation | 33 prepared tables/views; real CEC history for 58 counties, 2008–2024 |
 | Forecasting and federated learning | Model outputs and backtests available; five regional clients, 40 FL rounds |
-| Continuous learning | Historical replay includes promotions and rejected candidates; scheduled execution is **PAUSED** |
-| Service-center planning | Synthetic scenarios and recommendations available; approximate travel only |
-| App and Genie | App deployment **SUCCEEDED**, application **RUNNING**; warehouse, Genie and volume resources configured |
-| Acceptance checks | Offline tests **102 passed, 1 network deselected**; network test **1 passed**; Ruff and bundle validation passed. All six deployed pages and live Genie were exercised in the browser |
+| Continuous learning | Historical replay with promotions and rejected candidates; scheduled execution is **PAUSED** |
+| Service-center planning | Synthetic scenarios and recommendations; approximate travel only |
+| App and Genie | Six pages and live Genie verified in the browser after the latest deployment |
+| Dependencies and CI | Versions locked in `uv.lock`; GitHub Actions runs lint, the full suite (134 tests), wheel build, `pip-audit` and gitleaks on every push |
+| Runtime safeguards | The app validates its configuration before any remote call and bounds query rows and timeouts, Genie waits, question length and chat history ([app/README.md](app/README.md)) |
 
-After user sign-in, all six deployed pages populated without UI exceptions.
-The county choropleth, historical/replay controls, Bay Area forecasting filter,
-FL tables, continuous-learning history and service-scenario switch worked. Live
-Genie generated SQL over a curated view and returned a nonempty table without
-fallback, proving the exercised app-principal SQL/Genie paths.
+Production hardening progress is tracked in three steps: dependency/CI contract
+(done), fail-closed bounded app runtime (done and deployed to dev), and an isolated
+production bundle with a runbook (not started). The last step needs a named
+production workspace, identity, owner and budget, so none of those are assumed.
 
-Visual inspection covered a narrow **428 px viewport** only: long Plotly titles
-may clip and maps are small. Broad desktop/mobile visual correctness and
-production readiness are not established. See the
-[deployment evidence and limitations](docs/deployment.md) and
-[implementation status](docs/implementation_plan.md).
+One dependency advisory is accepted on purpose: `oauthlib` 3.3.1 (CVE-2026-49265)
+has no compatible fix, because `databricks-sql-connector` 4.6.0 requires
+`oauthlib<4`. The advisory concerns server-side PKCE checks, and EnergyWise only uses
+oauthlib as an OAuth client. The acceptance in
+`scripts/check_dependency_contract.py` fails as soon as either version changes.
 
-All eight local source work units are committed on `codex/energywise-completion`;
-`main` is unchanged. Final independent ordinary checks passed, including offline
-lock validation and wheel construction. Native review is **disabled/unmanaged**
-by explicit user choice, not approved. No push, PR or merge was performed;
-existing-environment tests and a built wheel are not clean-install proof.
+Visual inspection covered a narrow 428 px viewport earlier and desktop checks of
+page content now. Long Plotly titles may clip on small screens. See the
+[deployment evidence and limitations](docs/deployment.md).
 
 ## Data
 
@@ -77,13 +75,13 @@ databricks.yml           Declarative Automation Bundle
 
 ## Setup (Windows PowerShell; also works in bash)
 
-Requirements: [uv](https://docs.astral.sh/uv/), Databricks CLI ≥ 0.250 (tested 1.11.0),
-Python 3.12 (uv installs it if missing).
+Requirements: [uv](https://docs.astral.sh/uv/) 0.11.29 or newer, Databricks CLI ≥ 0.250
+(tested 1.11.0), Python 3.11+ (uv installs it if missing).
 
 ```powershell
 git clone https://github.com/AndresACV/energywise-ai.git
 cd energywise-ai
-uv sync --python 3.12                # creates .venv with core + dev dependencies
+uv sync --locked --extra ml --extra app --group security   # full locked environment (CI uses the same)
 Copy-Item .env.example .env          # optional: adjust non-secret settings
 ```
 
@@ -93,6 +91,7 @@ Copy-Item .env.example .env          # optional: adjust non-secret settings
 uv run pytest                        # unit tests (offline)
 uv run pytest -m network             # integration test: downloads real CEC + boundary data
 uv run ruff check .
+uv run python scripts/check_dependency_contract.py --require-ml --audit   # lock export + vulnerability audit
 ```
 
 ### Run the pipeline locally
@@ -127,8 +126,8 @@ do not rerun deployment commands merely to open it.
 - H1 and H2 are empirical hypotheses, not guaranteed outcomes. Model-comparison
   results are scoped to the recorded splits, metrics and seeds; synthetic scenario
   gains do not establish real-world utility impact.
-- Current passing checks do not establish production hardening, restart
-  persistence, load capacity, complete visual acceptance or release approval.
+- Passing checks do not establish a production release, load capacity, restart
+  persistence or complete visual acceptance. Runtime limits are safeguards, not SLOs.
 - CAISO hourly data is not mapped to counties (no defensible mapping exists).
 
 ## License
