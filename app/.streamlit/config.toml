@@ -11,3 +11,7 @@ headless = true
 
 [browser]
 gatherUsageStats = false
+
+[client]
+# Uncaught exceptions show a generic message in the browser; details stay in app logs.
+showErrorDetails = "none"

@@ -8,9 +8,16 @@ from __future__ import annotations
 import pandas as pd
 import streamlit as st
 from lib import charts, genie, overview
-from lib.data import county_geojson, try_table
+from lib.data import county_geojson, settings, try_table
+from lib.settings import ConfigError
 
 st.set_page_config(page_title="EnergyWise AI", page_icon="⚡", layout="wide")
+
+try:
+    settings()
+except ConfigError as exc:  # fail closed before any warehouse or Genie call
+    st.error(f"EnergyWise is not configured correctly: {exc}.")
+    st.stop()
 
 st.markdown(
     """
@@ -585,8 +592,17 @@ def page_genie() -> None:
     for col, q in zip(cols, genie.EXAMPLE_QUESTIONS, strict=True):
         if col.button(q, width="stretch"):
             clicked = q
-    typed = st.chat_input("Ask about consumption, forecasts, models or service coverage")
+    typed = st.chat_input(
+        "Ask about consumption, forecasts, models or service coverage",
+        max_chars=settings().max_question_chars,
+    )
     question = typed or clicked
+    if question:
+        try:
+            question = genie.clean_question(question, settings())
+        except ValueError as exc:
+            st.warning(str(exc))
+            question = None
     if st.session_state.genie_history and st.button("New conversation"):
         st.session_state.genie_history, st.session_state.genie_conversation = [], None
         st.rerun()
@@ -608,7 +624,9 @@ def page_genie() -> None:
                     "questions. No answer was generated.",
                     source="fallback",
                 )
-        st.session_state.genie_history.append((question, reply))
+        st.session_state.genie_history = genie.bounded_history(
+            st.session_state.genie_history, (question, reply), settings().max_history
+        )
 
     for q, r in st.session_state.genie_history:
         with st.chat_message("user"):

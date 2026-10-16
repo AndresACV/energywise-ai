@@ -3,18 +3,20 @@
 Genie answers by generating SQL over the curated Unity Catalog views of this project, so
 answers come from actual analytical results. When no space is configured or Genie is
 unavailable, `FALLBACK_ANSWERS` provides fixed, pre-written SQL for the example questions
-(clearly labeled as fallback, never free-text generation).
+(clearly labeled as fallback, never free-text generation). Waits, questions, result
+tables and conversation history are bounded by the validated app settings.
 """
 
 from __future__ import annotations
 
-import os
 from dataclasses import dataclass, field
+from datetime import timedelta
 
 import pandas as pd
 from databricks.sdk import WorkspaceClient
 
-from lib.data import _config, fq, query
+from lib.data import _config, fq, query, settings
+from lib.settings import Settings
 
 EXAMPLE_QUESTIONS: tuple[str, ...] = (
     "Which region has the highest historical electricity consumption?",
@@ -66,23 +68,44 @@ class GenieReply:
 
 
 def space_id() -> str | None:
-    sid = os.environ.get("ENERGYWISE_GENIE_SPACE_ID", "").strip()
-    return sid or None
+    return settings().genie_space_id
 
 
-def ask(question: str, conversation_id: str | None = None) -> GenieReply:
+def clean_question(question: str, cfg: Settings) -> str:
+    question = question.strip()
+    if not question:
+        raise ValueError("Question is empty")
+    if len(question) > cfg.max_question_chars:
+        raise ValueError(f"Questions are limited to {cfg.max_question_chars} characters")
+    return question
+
+
+def bounded_history(history: list, item, limit: int) -> list:
+    return [*history, item][-limit:]
+
+
+def ask(
+    question: str,
+    conversation_id: str | None = None,
+    cfg: Settings | None = None,
+    client=None,
+) -> GenieReply:
     """Ask Genie (continuing a conversation if given). Raises on Genie errors."""
-    sid = space_id()
+    cfg = cfg or settings()
+    sid = cfg.genie_space_id
     if not sid:
         raise RuntimeError("No Genie space configured (ENERGYWISE_GENIE_SPACE_ID is empty)")
-    w = WorkspaceClient(config=_config())
+    question = clean_question(question, cfg)
+    api = client or WorkspaceClient(config=_config()).genie
+    wait = timedelta(seconds=cfg.genie_timeout_s)
     if conversation_id:
-        msg = w.genie.create_message_and_wait(sid, conversation_id, question)
+        msg = api.create_message_and_wait(sid, conversation_id, question, timeout=wait)
     else:
-        msg = w.genie.start_conversation_and_wait(sid, question)
+        msg = api.start_conversation_and_wait(sid, question, timeout=wait)
     reply = GenieReply(conversation_id=msg.conversation_id)
     if msg.error:
-        reply.text = f"Genie could not answer: {msg.error}"
+        # Raw Genie errors can include internal details; show a generic message only.
+        reply.text = "Genie could not answer this question. Try rephrasing it."
     for att in msg.attachments or []:
         if att.text and att.text.content:
             reply.text += att.text.content
@@ -92,13 +115,16 @@ def ask(question: str, conversation_id: str | None = None) -> GenieReply:
             reply.sql = att.query.query
             if att.query.description:
                 reply.text += ("\n\n" if reply.text else "") + att.query.description
-            res = w.genie.get_message_attachment_query_result(
+            res = api.get_message_attachment_query_result(
                 sid, msg.conversation_id, msg.message_id, att.attachment_id
             )
             sr = res.statement_response
             if sr and sr.result and sr.manifest and sr.manifest.schema:
                 cols = [c.name for c in sr.manifest.schema.columns]
-                reply.table = pd.DataFrame(sr.result.data_array or [], columns=cols)
+                rows = sr.result.data_array or []
+                reply.table = pd.DataFrame(rows[: cfg.max_rows], columns=cols)
+                if len(rows) > cfg.max_rows:
+                    reply.text += f"\n\nShowing only the first {cfg.max_rows} rows of the result."
     return reply
 
 
