@@ -1,0 +1,746 @@
+{
+  "ok": false,
+  "strict": false,
+  "browserSkipped": false,
+  "lint": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 17,
+    "infoCount": 0,
+    "findings": [
+      {
+        "code": "duplicate_media_discovery_risk",
+        "severity": "warning",
+        "message": "Detected 3 matching img entries with the same source/start/duration.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Avoid duplicated media nodes that can be discovered twice during compilation."
+      },
+      {
+        "code": "duplicate_media_discovery_risk",
+        "severity": "warning",
+        "message": "Detected 2 matching img entries with the same source/start/duration.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Avoid duplicated media nodes that can be discovered twice during compilation."
+      },
+      {
+        "code": "composition_file_too_large",
+        "severity": "warning",
+        "message": "This HTML composition file has 500 lines. Smaller sub-compositions are easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Split coherent scenes or layers into separate .html files under compositions/, then mount them from the parent with data-composition-src so each file stays small enough to inspect, revise, and validate independently."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "Track 1 has 11 timed elements in this HTML file. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into separate .html files under compositions/ and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "timeline_track_too_dense",
+        "severity": "warning",
+        "message": "Track 6 has 31 timed elements in this HTML file. Smaller sub-compositions keep timelines easier to read, iterate on, and diff.",
+        "selector": "[data-composition-id]",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move coherent scene groups into separate .html files under compositions/ and mount them from the parent with data-composition-src so the timeline stays easier to inspect, revise, and validate."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s01\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s01",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s01\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s02\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s02",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s02\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s03\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s03",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s03\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s04\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s04",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s04\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<div id=\"stepper\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#stepper",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <div id=\"stepper\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s05\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s05",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s05\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s06\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s06",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s06\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s07\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s07",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s07\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s08\"> is a timeline element that contains nested <div id=\"s08-win\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s08",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s08\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s09\"> is a timeline element that contains nested <div id=\"s09-g0\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s09",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s09\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s10\"> is a timeline element that contains nested <div id=\"s10-win\">. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s10",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s10\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      },
+      {
+        "code": "nested_structure_needs_subcomposition",
+        "severity": "warning",
+        "message": "<section id=\"s11\"> is a timeline element that contains nested <div>. The timeline shows one row per top-level element, and the root composition is built only from sub-compositions.",
+        "selector": "#s11",
+        "dataAttributes": {},
+        "sourceFile": "C:\\repos\\energywise-ai\\videos\\energywise-explainer\\index.html",
+        "bbox": {
+          "x": 0,
+          "y": 0,
+          "width": 0,
+          "height": 0
+        },
+        "time": 0,
+        "fixHint": "Move <section id=\"s11\"> and its contents into a sub-composition file and mount it with data-composition-src."
+      }
+    ],
+    "filesScanned": 1
+  },
+  "runtime": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": []
+  },
+  "layout": {
+    "ok": false,
+    "errorCount": 4,
+    "warningCount": 4,
+    "infoCount": 1,
+    "findings": [
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 17.617,
+        "selector": "#s02-hub",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 819.05,
+          "top": 511,
+          "right": 1100.94,
+          "bottom": 579,
+          "width": 281.89,
+          "height": 68
+        },
+        "containerSelector": "#s02-x",
+        "text": "¿Un solo lugar para todos los datos?",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 819.05,
+          "y": 511,
+          "width": 281.89,
+          "height": 68
+        },
+        "firstSeen": 14.823,
+        "lastSeen": 20.469,
+        "occurrences": 34,
+        "heldMs": 5646.000000000001,
+        "times": [
+          14.823,
+          14.999,
+          15.175,
+          15.352,
+          15.528,
+          15.705,
+          15.881,
+          16.058,
+          16.234,
+          16.411,
+          16.587,
+          16.764,
+          16.94,
+          17.117,
+          17.293,
+          17.469,
+          17.617,
+          17.646,
+          17.822,
+          17.999,
+          18.175,
+          18.352,
+          18.528,
+          18.705,
+          18.881,
+          19.058,
+          19.234,
+          19.411,
+          19.587,
+          19.763,
+          19.94,
+          20.116,
+          20.293,
+          20.469
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 55.938,
+        "selector": "#s06-hub",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 447.16,
+          "top": 495.59,
+          "right": 632.84,
+          "bottom": 525.59,
+          "width": 185.68,
+          "height": 30
+        },
+        "containerSelector": "#s06-k0",
+        "text": "Modelo global FedAvg",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 447.16,
+          "y": 495.59,
+          "width": 185.68,
+          "height": 30
+        },
+        "firstSeen": 55.938,
+        "lastSeen": 59.114,
+        "occurrences": 11,
+        "heldMs": 881.999999999998,
+        "times": [
+          55.938,
+          56.114,
+          56.29,
+          56.467,
+          56.643,
+          58.232,
+          58.408,
+          58.584,
+          58.761,
+          58.937,
+          59.114
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 55.938,
+        "selector": "#s06-hub > small:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 505.8,
+          "top": 529.59,
+          "right": 574.2,
+          "bottom": 554.59,
+          "width": 68.4,
+          "height": 25
+        },
+        "containerSelector": "#s06-k2",
+        "text": "FedAvg",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 505.8,
+          "y": 529.59,
+          "width": 68.4,
+          "height": 25
+        },
+        "firstSeen": 55.938,
+        "lastSeen": 58.937,
+        "occurrences": 4,
+        "heldMs": 704.9999999999983,
+        "times": [
+          55.938,
+          56.643,
+          58.408,
+          58.937
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "error",
+        "time": 60.173,
+        "selector": "#s06-b0 > span:nth-of-type(1)",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 1064.61,
+          "top": 301,
+          "right": 1287.7,
+          "bottom": 359,
+          "width": 223.09,
+          "height": 58
+        },
+        "containerSelector": "#s06-b1 > span:nth-of-type(1)",
+        "text": "Federado + ajuste local",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 1064.61,
+          "y": 301,
+          "width": 223.09,
+          "height": 58
+        },
+        "firstSeen": 60.173,
+        "lastSeen": 63.349,
+        "occurrences": 19,
+        "heldMs": 3175.999999999995,
+        "times": [
+          60.173,
+          60.349,
+          60.525,
+          60.702,
+          60.878,
+          61.055,
+          61.231,
+          61.408,
+          61.584,
+          61.761,
+          61.937,
+          62.114,
+          62.29,
+          62.467,
+          62.643,
+          62.819,
+          62.996,
+          63.172,
+          63.349
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "warning",
+        "time": 56.114,
+        "selector": "#s06-k0",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 534.89,
+          "top": 513.56,
+          "right": 545.09,
+          "bottom": 535.56,
+          "width": 10.2,
+          "height": 22
+        },
+        "containerSelector": "#s06-k1",
+        "text": "w",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 534.89,
+          "y": 513.56,
+          "width": 10.2,
+          "height": 22
+        },
+        "firstSeen": 56.114,
+        "lastSeen": 58.761,
+        "occurrences": 5,
+        "heldMs": 353.00000000000153,
+        "times": [
+          56.114,
+          56.29,
+          56.467,
+          58.584,
+          58.761
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "warning",
+        "time": 56.114,
+        "selector": "#s06-k1",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 535.31,
+          "top": 513.86,
+          "right": 545.51,
+          "bottom": 535.86,
+          "width": 10.2,
+          "height": 22
+        },
+        "containerSelector": "#s06-k2",
+        "text": "w",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 535.31,
+          "y": 513.86,
+          "width": 10.2,
+          "height": 22
+        },
+        "firstSeen": 56.114,
+        "lastSeen": 58.761,
+        "occurrences": 5,
+        "heldMs": 353.00000000000153,
+        "times": [
+          56.114,
+          56.29,
+          56.467,
+          58.584,
+          58.761
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "warning",
+        "time": 56.114,
+        "selector": "#s06-k2",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 535.15,
+          "top": 514.35,
+          "right": 545.35,
+          "bottom": 536.35,
+          "width": 10.2,
+          "height": 22
+        },
+        "containerSelector": "#s06-k3",
+        "text": "w",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 535.15,
+          "y": 514.35,
+          "width": 10.2,
+          "height": 22
+        },
+        "firstSeen": 56.114,
+        "lastSeen": 58.761,
+        "occurrences": 5,
+        "heldMs": 353.00000000000153,
+        "times": [
+          56.114,
+          56.29,
+          56.467,
+          58.584,
+          58.761
+        ]
+      },
+      {
+        "code": "content_overlap",
+        "severity": "warning",
+        "time": 56.114,
+        "selector": "#s06-k3",
+        "message": "Two text blocks overlap and may render unreadable.",
+        "rect": {
+          "left": 534.63,
+          "top": 514.35,
+          "right": 544.84,
+          "bottom": 536.35,
+          "width": 10.21,
+          "height": 22
+        },
+        "containerSelector": "#s06-k4",
+        "text": "w",
+        "fixHint": "Give each block its own zone, or put data-layout-allow-overlap on the text or on a container inside the scene. A marker on the scene root does not apply.",
+        "dataAttributes": {},
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": 534.63,
+          "y": 514.35,
+          "width": 10.21,
+          "height": 22
+        },
+        "firstSeen": 56.114,
+        "lastSeen": 58.761,
+        "occurrences": 5,
+        "heldMs": 353.00000000000153,
+        "times": [
+          56.114,
+          56.29,
+          56.467,
+          58.584,
+          58.761
+        ]
+      },
+      {
+        "code": "container_overflow",
+        "severity": "info",
+        "time": 76.338,
+        "selector": "#s08-img",
+        "message": "Element extends outside a clipping layout container.",
+        "rect": {
+          "left": -67.02,
+          "top": 191.55,
+          "right": 1206.3,
+          "bottom": 987.38,
+          "width": 1273.32,
+          "height": 795.83
+        },
+        "containerSelector": "#s08-win > div:nth-of-type(2)",
+        "fixHint": "Resize/reposition the child or container, or mark intentional overflow with data-layout-allow-overflow.",
+        "containerRect": {
+          "left": 123,
+          "top": 217,
+          "right": 1057,
+          "bottom": 800.75,
+          "width": 934,
+          "height": 583.75
+        },
+        "overflow": {
+          "left": 190.02,
+          "right": 149.3,
+          "top": 25.45,
+          "bottom": 186.63
+        },
+        "dataAttributes": {
+          "data-hf-authored-opacity": ""
+        },
+        "sourceFile": "index.html",
+        "bbox": {
+          "x": -67.02,
+          "y": 191.55,
+          "width": 1273.32,
+          "height": 795.83
+        },
+        "firstSeen": 76.338,
+        "lastSeen": 76.338,
+        "occurrences": 1,
+        "heldMs": 0,
+        "times": [
+          76.338
+        ]
+      }
+    ],
+    "duration": 105.699,
+    "samples": [
+      5.872,
+      17.617,
+      29.361,
+      41.105,
+      52.85,
+      64.594,
+      76.338,
+      88.083,
+      99.827
+    ],
+    "transitionSamples": [],
+    "transitionSamplesDropped": 0,
+    "tolerance": 2,
+    "totalIssueCount": 9,
+    "truncated": false
+  },
+  "motion": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": false,
+    "samples": 0
+  },
+  "contrast": {
+    "ok": true,
+    "errorCount": 0,
+    "warningCount": 0,
+    "infoCount": 0,
+    "findings": [],
+    "enabled": true,
+    "samples": [
+      5.872,
+      29.361,
+      52.85,
+      76.338,
+      99.827
+    ],
+    "checked": 52,
+    "passed": 52
+  },
+  "hdr": {
+    "autoPromotion": null,
+    "inspection": "available"
+  },
+  "snapshots": {
+    "enabled": false,
+    "files": [],
+    "times": [],
+    "findingFiles": []
+  }
+}

@@ -1,0 +1,650 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      :root {
+        --bg: #0d1220;
+        --bg2: #151d31;
+        --panel: #1a2338;
+        --line: #2c3854;
+        --fg: #f3efe6;
+        --muted: #a3acc0;
+        --accent: #f5a524;
+        --accent-soft: rgba(245, 165, 36, 0.18);
+        --good: #5bd08a;
+        --bad: #f0715f;
+        --display: "Archivo Black", "Montserrat", sans-serif;
+        --body: "Montserrat", sans-serif;
+        --mono: "JetBrains Mono", monospace;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); }
+      #root { width: 100%; height: 100%; position: relative; overflow: hidden; background: var(--bg); font-family: var(--body); color: var(--fg); }
+
+      /* ---------- persistent background ---------- */
+      .bg-layer { position: absolute; inset: 0; }
+      #bg-grid {
+        background-image:
+          linear-gradient(rgba(163, 172, 192, 0.07) 2px, transparent 2px),
+          linear-gradient(90deg, rgba(163, 172, 192, 0.07) 2px, transparent 2px);
+        background-size: 96px 96px;
+      }
+      .glow { position: absolute; border-radius: 50%; filter: blur(40px); }
+      #glow-a { width: 900px; height: 900px; left: -260px; top: -320px; background: radial-gradient(circle, rgba(245, 165, 36, 0.22), transparent 65%); }
+      #glow-b { width: 1000px; height: 1000px; right: -340px; bottom: -420px; background: radial-gradient(circle, rgba(124, 140, 248, 0.18), transparent 65%); }
+
+      /* ---------- shared scene pieces ---------- */
+      .scene { position: absolute; inset: 0; }
+      .kicker { font-family: var(--mono); font-weight: 700; font-size: 26px; letter-spacing: 0.14em; color: var(--accent); text-transform: uppercase; }
+      .h1 { font-family: var(--display); font-size: 92px; line-height: 1.02; letter-spacing: -0.01em; }
+      .h2 { font-family: var(--display); font-size: 64px; line-height: 1.05; }
+      .sub { font-size: 32px; color: var(--muted); line-height: 1.35; font-weight: 400; }
+      .abs { position: absolute; }
+      .win { position: absolute; border-radius: 18px; overflow: hidden; background: #fff; border: 3px solid #39456a; box-shadow: 0 40px 90px rgba(0, 0, 0, 0.55); }
+      .win-bar { height: 44px; background: #1f2840; display: flex; align-items: center; gap: 10px; padding: 0 18px; }
+      .win-bar i { display: block; width: 14px; height: 14px; border-radius: 50%; background: #45506e; }
+      .win-bar span { font-family: var(--mono); font-size: 18px; color: #c4cbe0; margin-left: 14px; }
+      .win img { display: block; width: 100%; }
+      .win-view { position: relative; overflow: hidden; }
+      .win-zoom { width: 100%; }
+      .pill { display: inline-flex; align-items: center; gap: 12px; padding: 14px 26px; border-radius: 999px; background: var(--panel); border: 2px solid var(--line); font-size: 28px; font-weight: 700; }
+      .pill.hot { border-color: var(--accent); color: var(--accent); background: rgba(245, 165, 36, 0.1); }
+      .tag { font-family: var(--mono); font-size: 22px; letter-spacing: 0.08em; color: var(--muted); }
+      .icon { width: 64px; height: 64px; stroke: currentColor; fill: none; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+
+      /* ---------- captions ---------- */
+      .cap { position: absolute; left: 0; right: 0; bottom: 44px; display: flex; justify-content: center; }
+      .cap span { max-width: 1560px; text-align: center; font-size: 36px; font-weight: 700; line-height: 1.3; color: var(--fg); background: rgba(7, 10, 18, 0.78); padding: 12px 28px; border-radius: 14px; }
+
+      /* ---------- stepper (scenes 5-10) ---------- */
+      #stepper { position: absolute; left: 0; right: 0; top: 40px; height: 64px; }
+      .step { position: absolute; top: 0; width: 250px; height: 64px; border-radius: 14px; border: 2px solid var(--line); background: rgba(21, 29, 49, 0.9); display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 22px; font-weight: 700; color: var(--muted); }
+      .step b { font-family: var(--mono); color: var(--fg); font-size: 20px; }
+      #step-hi { position: absolute; top: -4px; width: 258px; height: 72px; border-radius: 16px; border: 4px solid var(--accent); box-shadow: 0 0 34px rgba(245, 165, 36, 0.45); }
+
+      /* ---------- scene 1 ---------- */
+      #s01-num { font-family: var(--display); font-size: 230px; line-height: 0.95; color: var(--accent); font-variant-numeric: tabular-nums; }
+      #s01-unit { font-family: var(--display); font-size: 96px; color: var(--fg); margin-left: 18px; }
+      .q { font-family: var(--display); font-size: 56px; line-height: 1.12; }
+      .q em { font-style: normal; color: var(--accent); }
+      .ping { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; border: 5px solid var(--accent); }
+      .ping-dot { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; background: var(--accent); }
+
+      /* ---------- scene 2 ---------- */
+      .region { position: absolute; width: 270px; padding: 24px 20px; border-radius: 20px; background: var(--panel); border: 3px solid var(--line); text-align: center; }
+      .region .icon { color: #9fb0e8; }
+      .region h4 { font-size: 26px; font-weight: 700; margin-top: 10px; }
+      .region .lock { position: absolute; right: -16px; top: -16px; width: 48px; height: 48px; border-radius: 50%; background: var(--bad); display: flex; align-items: center; justify-content: center; }
+      .region .lock svg { width: 26px; height: 26px; stroke: #fff; fill: none; stroke-width: 3; }
+      #s02-hub { position: absolute; left: 810px; top: 470px; width: 300px; height: 150px; border-radius: 20px; border: 4px dashed #556287; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 28px; font-weight: 700; color: var(--muted); }
+      #s02-x { position: absolute; left: 1080px; top: 410px; font-family: var(--display); font-size: 120px; line-height: 1; color: var(--bad); }
+      #s02-callout { position: absolute; right: 120px; bottom: 175px; width: 640px; padding: 28px 34px; border-radius: 20px; background: rgba(240, 113, 95, 0.12); border: 3px solid var(--bad); }
+      #s02-callout b { font-family: var(--display); font-size: 84px; color: var(--bad); display: block; line-height: 1; }
+
+      /* ---------- scene 4 pipeline ---------- */
+      .node { position: absolute; top: 380px; width: 250px; height: 300px; border-radius: 24px; background: var(--panel); border: 3px solid var(--line); padding: 30px 22px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 14px; }
+      .node .num { font-family: var(--mono); font-size: 22px; color: var(--accent); font-weight: 700; }
+      .node .icon { color: var(--accent); width: 76px; height: 76px; }
+      .node h4 { font-size: 28px; font-weight: 700; line-height: 1.15; }
+      .node p { font-size: 21px; color: var(--muted); line-height: 1.3; }
+      #s04-line { position: absolute; left: 240px; top: 528px; width: 1440px; height: 6px; border-radius: 3px; background: var(--accent); transform-origin: left center; }
+      .particle { position: absolute; top: 521px; left: 0; width: 20px; height: 20px; border-radius: 50%; background: #ffd27a; box-shadow: 0 0 22px 6px rgba(245, 165, 36, 0.7); }
+
+      /* ---------- scene 5 ---------- */
+      .stat { display: flex; align-items: baseline; gap: 18px; }
+      .stat b { font-family: var(--display); font-size: 92px; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1; }
+      .stat span { font-size: 30px; color: var(--muted); font-weight: 700; }
+      .layer { width: 210px; padding: 18px 10px; border-radius: 16px; text-align: center; font-size: 26px; font-weight: 700; color: #1b1406; }
+      .arrow { font-family: var(--display); font-size: 40px; color: var(--muted); }
+
+      /* ---------- scene 6 federated ---------- */
+      #s06-hub { position: absolute; width: 230px; height: 230px; border-radius: 50%; background: rgba(245, 165, 36, 0.14); border: 5px solid var(--accent); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-size: 25px; font-weight: 700; line-height: 1.2; }
+      #s06-hub small { font-family: var(--mono); font-size: 19px; color: var(--accent); margin-top: 6px; }
+      .fnode { position: absolute; width: 132px; height: 132px; margin: -66px 0 0 -66px; border-radius: 50%; background: var(--panel); border: 4px solid #6f83c9; display: flex; align-items: center; justify-content: center; }
+      .fnode .icon { width: 54px; height: 54px; color: #b9c6f2; }
+      .flabel { position: absolute; width: 240px; margin-left: -120px; text-align: center; font-size: 22px; font-weight: 700; color: var(--fg); }
+      .spoke { position: absolute; height: 4px; background: #3d4a6e; transform-origin: left center; }
+      .packet { position: absolute; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 7px; background: var(--accent); box-shadow: 0 0 18px rgba(245, 165, 36, 0.8); font-family: var(--mono); font-size: 17px; font-weight: 700; color: #1b1406; display: flex; align-items: center; justify-content: center; }
+      #s06-note { position: absolute; left: 1060px; top: 730px; width: 740px; font-size: 28px; line-height: 1.35; font-weight: 700; }
+      #s06-note em { font-style: normal; color: var(--accent); }
+      .bar-row { display: grid; grid-template-columns: 330px 1fr 100px; align-items: center; gap: 18px; margin-bottom: 26px; }
+      .bar-row span { white-space: nowrap; font-size: 24px; font-weight: 700; color: var(--muted); }
+      .bar-track { height: 46px; border-radius: 10px; background: rgba(163, 172, 192, 0.1); }
+      .bar { display: block; height: 46px; border-radius: 10px; background: #5d6b92; transform-origin: left center; }
+      .bar-row b { font-family: var(--mono); font-size: 26px; text-align: right; }
+      .bar-row.best span, .bar-row.best b { color: var(--accent); }
+
+      /* ---------- scene 7 continuous ---------- */
+      #s07-rail { position: absolute; left: 200px; top: 556px; width: 1520px; height: 6px; background: var(--line); border-radius: 3px; transform-origin: left center; }
+      .tick { position: absolute; top: 559px; width: 64px; height: 64px; margin: -32px 0 0 -32px; border-radius: 50%; background: var(--panel); border: 4px solid #5d6b92; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--muted); }
+      .tick.pro { border-color: var(--accent); background: #3a2c10; color: var(--accent); }
+      .tick-lbl { position: absolute; top: 615px; width: 140px; margin-left: -70px; text-align: center; font-family: var(--mono); font-size: 20px; color: var(--muted); }
+      .tick-res { position: absolute; top: 660px; width: 160px; margin-left: -80px; text-align: center; font-size: 21px; font-weight: 700; }
+      #s07-champ { position: absolute; top: 410px; width: 210px; margin-left: -105px; padding: 12px 0; border-radius: 14px; background: var(--accent); color: #1b1406; text-align: center; font-size: 24px; font-weight: 900; }
+      #s07-champ::after { content: ""; position: absolute; left: 50%; bottom: -14px; margin-left: -14px; border: 14px solid transparent; border-bottom: 0; border-top-color: var(--accent); }
+
+      /* ---------- scene 8 ---------- */
+      .metric-card { padding: 34px 38px; border-radius: 22px; background: var(--panel); border: 3px solid var(--line); }
+      .metric-card h5 { font-size: 26px; color: var(--muted); font-weight: 700; margin-bottom: 8px; }
+      .big { font-family: var(--display); font-size: 150px; line-height: 1; color: var(--good); font-variant-numeric: tabular-nums; }
+      .big small { font-size: 54px; color: var(--fg); margin-left: 10px; }
+      .cmp { display: grid; grid-template-columns: 170px 1fr 120px; align-items: center; gap: 16px; margin-top: 16px; }
+      .cmp span { font-size: 22px; font-weight: 700; color: var(--muted); }
+      .cmp b { font-family: var(--mono); font-size: 26px; text-align: right; }
+
+      /* ---------- scene 9 grid ---------- */
+      .cell { position: absolute; width: 500px; }
+      .cell .win { position: relative; border-width: 3px; box-shadow: 0 24px 50px rgba(0, 0, 0, 0.5); }
+      .cell .win-bar { height: 30px; }
+      .cell .win-bar i { width: 10px; height: 10px; }
+      .cell-lbl { margin-top: 14px; font-size: 24px; font-weight: 700; }
+      .cell-ring { opacity: 0; position: absolute; left: -9px; top: -9px; width: 518px; height: 342px; border-radius: 22px; border: 5px solid var(--accent); box-shadow: 0 0 30px rgba(245, 165, 36, 0.5); }
+
+      /* ---------- scene 10 genie ---------- */
+      #s10-input { position: absolute; left: 360px; top: 450px; width: 1200px; height: 104px; border-radius: 24px; background: var(--panel); border: 3px solid var(--accent); display: flex; align-items: center; padding: 0 36px; font-size: 32px; font-weight: 700; }
+      #s10-caret { display: inline-block; width: 4px; height: 40px; background: var(--accent); margin-left: 6px; }
+      .hl { position: absolute; border: 5px solid var(--accent); border-radius: 12px; box-shadow: 0 0 26px rgba(245, 165, 36, 0.55); }
+      .hl-tag { position: absolute; padding: 8px 16px; border-radius: 10px; background: var(--accent); color: #1b1406; font-size: 22px; font-weight: 900; }
+
+      /* ---------- scene 11 ---------- */
+      #s11-bolt { width: 150px; height: 150px; color: var(--accent); }
+      #s11-bolt path { fill: var(--accent); stroke: none; }
+    </style>
+  </head>
+  <body>
+    <div data-hf-id="hf-bq3w" id="root" data-composition-id="main" data-start="0" data-duration="105.699" data-width="1920" data-height="1080">
+      <!-- background -->
+      <div data-hf-id="hf-a72f" id="bg-grid" class="bg-layer"></div>
+      <div data-hf-id="hf-eg44" id="glow-a" class="glow"></div>
+      <div data-hf-id="hf-pblr" id="glow-b" class="glow"></div>
+
+      <!-- ================= S01 hook ================= -->
+      <section data-hf-id="hf-48q2" id="s01" class="clip scene" data-start="0.000" data-duration="10.741" data-track-index="1">
+        <div data-hf-id="hf-zzuz" class="abs" style="left: 130px; top: 170px; width: 1000px">
+          <div data-hf-id="hf-2xm5" id="s01-kicker" class="kicker">California · 2024 · datos reales CEC</div>
+          <div data-hf-id="hf-btp2" id="s01-numrow" style="display: flex; align-items: baseline; margin-top: 26px">
+            <span data-hf-id="hf-0otv" id="s01-num">0.0</span><span data-hf-id="hf-mka6" id="s01-unit">TWh</span>
+          </div>
+          <div data-hf-id="hf-f6w7" id="s01-sub" class="sub" style="margin-top: 14px">de electricidad consumidos en un año</div>
+          <div data-hf-id="hf-89fd" style="margin-top: 70px; display: flex; flex-direction: column; gap: 26px">
+            <div data-hf-id="hf-5mwv" id="s01-q1" class="q">¿Dónde va a <em data-hf-id="hf-i7pp">crecer</em> la demanda?</div>
+            <div data-hf-id="hf-gjls" id="s01-q2" class="q">¿Dónde deben estar los <em data-hf-id="hf-yrt7">equipos</em>?</div>
+          </div>
+        </div>
+        <div data-hf-id="hf-ohhs" id="s01-mapwrap" class="abs" style="left: 1130px; top: 150px; width: 677px; height: 600px">
+          <img data-hf-id="hf-8i8u" id="s01-map" src="assets/screens/crop-ca-map.png" alt="" style="width: 677px; height: 600px; display: block" />
+          <div data-hf-id="hf-xz4y" id="s01-p1" class="ping" style="left: 405px; top: 488px"></div>
+          <div data-hf-id="hf-os8w" id="s01-d1" class="ping-dot" style="left: 405px; top: 488px"></div>
+          <div data-hf-id="hf-q86x" id="s01-p2" class="ping" style="left: 190px; top: 300px"></div>
+          <div data-hf-id="hf-dlan" id="s01-d2" class="ping-dot" style="left: 190px; top: 300px"></div>
+          <div data-hf-id="hf-wo16" id="s01-p3" class="ping" style="left: 315px; top: 370px"></div>
+          <div data-hf-id="hf-fe14" id="s01-d3" class="ping-dot" style="left: 315px; top: 370px"></div>
+        </div>
+      </section>
+
+      <!-- ================= S02 problem ================= -->
+      <section data-hf-id="hf-6oth" id="s02" class="clip scene" data-start="10.741" data-duration="9.739" data-track-index="1">
+        <div data-hf-id="hf-cg6x" class="abs" style="left: 130px; top: 110px">
+          <div data-hf-id="hf-fobh" id="s02-kicker" class="kicker">El problema</div>
+          <div data-hf-id="hf-696l" id="s02-title" class="h2" style="margin-top: 16px; max-width: 1300px">Datos regionales aislados</div>
+        </div>
+        <div data-hf-id="hf-z4tp" id="s02-hub" data-layout-allow-overlap>¿Un solo lugar para todos los datos?</div>
+        <div data-hf-id="hf-2oz6" id="s02-x" data-layout-allow-overlap>×</div>
+        <div data-hf-id="hf-yebr" id="s02-r0" class="region" style="left: 130px; top: 330px"><svg data-hf-id="hf-3l4r" class="icon" viewBox="0 0 64 64"><ellipse data-hf-id="hf-wpjh" cx="32" cy="14" rx="20" ry="7"/><path data-hf-id="hf-gcr8" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path data-hf-id="hf-pzzy" d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg><h4 data-hf-id="hf-txjs">Bay Area</h4><div data-hf-id="hf-fhcd" class="lock"><svg data-hf-id="hf-ulu9" viewBox="0 0 24 24"><rect data-hf-id="hf-sjyy" x="5" y="11" width="14" height="10" rx="2"/><path data-hf-id="hf-jpf8" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div></div>
+        <div data-hf-id="hf-9yp5" id="s02-r1" class="region" style="left: 130px; top: 610px"><svg data-hf-id="hf-97cr" class="icon" viewBox="0 0 64 64"><ellipse data-hf-id="hf-mtmp" cx="32" cy="14" rx="20" ry="7"/><path data-hf-id="hf-9sq4" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path data-hf-id="hf-fjhe" d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg><h4 data-hf-id="hf-2nil">Southern California</h4><div data-hf-id="hf-xrcx" class="lock"><svg data-hf-id="hf-1tol" viewBox="0 0 24 24"><rect data-hf-id="hf-wj7i" x="5" y="11" width="14" height="10" rx="2"/><path data-hf-id="hf-k5n0" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div></div>
+        <div data-hf-id="hf-amjx" id="s02-r2" class="region" style="left: 825px; top: 690px"><svg data-hf-id="hf-8t1q" class="icon" viewBox="0 0 64 64"><ellipse data-hf-id="hf-o0js" cx="32" cy="14" rx="20" ry="7"/><path data-hf-id="hf-8lt1" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path data-hf-id="hf-fxsf" d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg><h4 data-hf-id="hf-dibk">Central Coast</h4><div data-hf-id="hf-yya0" class="lock"><svg data-hf-id="hf-30lo" viewBox="0 0 24 24"><rect data-hf-id="hf-wxij" x="5" y="11" width="14" height="10" rx="2"/><path data-hf-id="hf-iypx" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div></div>
+        <div data-hf-id="hf-tw4e" id="s02-r3" class="region" style="left: 1520px; top: 260px"><svg data-hf-id="hf-8eqp" class="icon" viewBox="0 0 64 64"><ellipse data-hf-id="hf-nm8r" cx="32" cy="14" rx="20" ry="7"/><path data-hf-id="hf-9042" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path data-hf-id="hf-gc3g" d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg><h4 data-hf-id="hf-mctp">Central Valley</h4><div data-hf-id="hf-yjyz" class="lock"><svg data-hf-id="hf-2man" viewBox="0 0 24 24"><rect data-hf-id="hf-xbtk" x="5" y="11" width="14" height="10" rx="2"/><path data-hf-id="hf-jd0y" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div></div>
+        <div data-hf-id="hf-aioq" id="s02-r4" class="region" style="left: 1170px; top: 280px"><svg data-hf-id="hf-80fo" class="icon" viewBox="0 0 64 64"><ellipse data-hf-id="hf-lmpm" cx="32" cy="14" rx="20" ry="7"/><path data-hf-id="hf-azn7" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path data-hf-id="hf-gqeh" d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg><h4 data-hf-id="hf-a6ef">North State &amp; Sierra</h4><div data-hf-id="hf-wkfu" class="lock"><svg data-hf-id="hf-3t7q" viewBox="0 0 24 24"><rect data-hf-id="hf-ujod" x="5" y="11" width="14" height="10" rx="2"/><path data-hf-id="hf-lck3" d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></div></div>
+        <div data-hf-id="hf-ud2x" id="s02-callout">
+          <div data-hf-id="hf-hx0a" class="tag">Plan estático · simulación</div>
+          <b data-hf-id="hf-dpsu" id="s02-under">0</b>
+          <div data-hf-id="hf-c93q" style="font-size: 28px; font-weight: 700">condados desatendidos al planificar solo con el pasado</div>
+        </div>
+      </section>
+
+      <!-- ================= S03 solution ================= -->
+      <section data-hf-id="hf-nmy5" id="s03" class="clip scene" data-start="20.480" data-duration="9.632" data-track-index="1">
+        <div data-hf-id="hf-m5em" class="abs" style="left: 130px; top: 230px; width: 760px">
+          <div data-hf-id="hf-7zxw" id="s03-kicker" class="kicker">La solución</div>
+          <div data-hf-id="hf-vv38" id="s03-title" class="h1" style="margin-top: 20px">EnergyWise <span data-hf-id="hf-nvi5" style="color: var(--accent)">AI</span></div>
+          <div data-hf-id="hf-oy50" id="s03-sub" class="sub" style="margin-top: 22px">Prototipo de investigación en Databricks</div>
+          <div data-hf-id="hf-rmfx" style="display: flex; flex-direction: column; gap: 22px; margin-top: 56px">
+            <div data-hf-id="hf-bokm" id="s03-c1" class="pill">Datos reales de consumo</div>
+            <div data-hf-id="hf-77gb" id="s03-c2" class="pill">→ Pronósticos por condado</div>
+            <div data-hf-id="hf-fof3" id="s03-c3" class="pill hot">→ Mejores decisiones de servicio</div>
+          </div>
+        </div>
+        <div data-hf-id="hf-j4wo" id="s03-win" class="win" style="left: 920px; top: 240px; width: 880px">
+          <div data-hf-id="hf-3va2" class="win-bar"><i data-hf-id="hf-wt6k"></i><i data-hf-id="hf-zeb8"></i><i data-hf-id="hf-y7e5"></i><span data-hf-id="hf-q40d">energywise-ai · Databricks Apps</span></div>
+          <img data-hf-id="hf-i6d0" src="assets/screens/overview.png" alt="" />
+        </div>
+      </section>
+
+      <!-- ================= S04 pipeline ================= -->
+      <section data-hf-id="hf-66j9" id="s04" class="clip scene" data-start="30.112" data-duration="11.147" data-track-index="1">
+        <div data-hf-id="hf-if2l" class="abs" style="left: 130px; top: 110px">
+          <div data-hf-id="hf-4dly" id="s04-kicker" class="kicker">De punta a punta</div>
+          <div data-hf-id="hf-52wm" id="s04-title" class="h2" style="margin-top: 16px">Cómo funciona</div>
+        </div>
+        <div data-hf-id="hf-q9f3" id="s04-line"></div>
+        <div data-hf-id="hf-h5jp" id="s04-pa" class="particle"></div>
+        <div data-hf-id="hf-l3nq" id="s04-pb" class="particle"></div>
+        <div data-hf-id="hf-p1rr" id="s04-pc" class="particle"></div>
+        <div data-hf-id="hf-95ns" id="s04-n0" class="node" style="left: 115px"><div data-hf-id="hf-rokj" class="num">01</div><svg data-hf-id="hf-7m4n" class="icon" viewBox="0 0 64 64"><ellipse data-hf-id="hf-l8el" cx="32" cy="14" rx="20" ry="7"/><path data-hf-id="hf-bdy8" d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path data-hf-id="hf-h4pi" d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg><h4 data-hf-id="hf-nilw">Datos reales</h4><p data-hf-id="hf-c18d">CEC · 58 condados · 2008-2024</p></div>
+        <div data-hf-id="hf-qw8d" id="s04-n1" class="node" style="left: 403px"><div data-hf-id="hf-ra9i" class="num">02</div><svg data-hf-id="hf-77tm" class="icon" viewBox="0 0 64 64"><path data-hf-id="hf-6f8b" d="M32 8 56 20 32 32 8 20z"/><path data-hf-id="hf-xvex" d="M8 32l24 12 24-12"/><path data-hf-id="hf-vwji" d="M8 44l24 12 24-12"/></svg><h4 data-hf-id="hf-lwiv">Limpieza en capas</h4><p data-hf-id="hf-zces">bronce · plata · oro</p></div>
+        <div data-hf-id="hf-ined" id="s04-n2" class="node" style="left: 691px"><div data-hf-id="hf-qvyh" class="num">03</div><svg data-hf-id="hf-6til" class="icon" viewBox="0 0 64 64"><circle data-hf-id="hf-guxv" cx="32" cy="32" r="9"/><circle data-hf-id="hf-28x8" cx="32" cy="8" r="5"/><circle data-hf-id="hf-ouc2" cx="54" cy="24" r="5"/><circle data-hf-id="hf-pu0s" cx="46" cy="52" r="5"/><circle data-hf-id="hf-7wed" cx="18" cy="52" r="5"/><circle data-hf-id="hf-vbei" cx="10" cy="24" r="5"/><path data-hf-id="hf-dtyq" d="M32 13v10M49 26l-9 3M43 48l-6-8M21 48l6-8M15 26l9 3"/></svg><h4 data-hf-id="hf-djfr">Modelos federados</h4><p data-hf-id="hf-ods0">Flower · FedAvg · 5 regiones</p></div>
+        <div data-hf-id="hf-4nwl" id="s04-n3" class="node" style="left: 979px"><div data-hf-id="hf-qhng" class="num">04</div><svg data-hf-id="hf-cs40" class="icon" viewBox="0 0 64 64"><path data-hf-id="hf-im6o" d="M52 24A22 22 0 0 0 12 22"/><path data-hf-id="hf-06wp" d="M12 10v12h12"/><path data-hf-id="hf-87ax" d="M12 40a22 22 0 0 0 40 2"/><path data-hf-id="hf-tkll" d="M52 54V42H40"/></svg><h4 data-hf-id="hf-jp1t">Aprendizaje continuo</h4><p data-hf-id="hf-zlmx">reentrena y promueve</p></div>
+        <div data-hf-id="hf-qxml" id="s04-n4" class="node" style="left: 1267px"><div data-hf-id="hf-q3cf" class="num">05</div><svg data-hf-id="hf-cdsz" class="icon" viewBox="0 0 64 64"><path data-hf-id="hf-fg0j" d="M32 58S12 38 12 24a20 20 0 0 1 40 0c0 14-20 34-20 34z"/><circle data-hf-id="hf-kenc" cx="32" cy="24" r="7"/></svg><h4 data-hf-id="hf-vtrb">Optimización</h4><p data-hf-id="hf-1gup">centros de servicio (simulado)</p></div>
+        <div data-hf-id="hf-674i" id="s04-n5" class="node" style="left: 1555px"><div data-hf-id="hf-pp1e" class="num">06</div><svg data-hf-id="hf-d34h" class="icon" viewBox="0 0 64 64"><rect data-hf-id="hf-seqb" x="8" y="10" width="48" height="34" rx="6"/><path data-hf-id="hf-qpgm" d="M22 44l-6 12 14-12"/><path data-hf-id="hf-bc1e" d="M20 24h24M20 32h14"/></svg><h4 data-hf-id="hf-g15p">App + Genie</h4><p data-hf-id="hf-fa8h">6 páginas · preguntas en lenguaje natural</p></div>
+      </section>
+
+      <!-- ================= stepper (S05-S10) ================= -->
+      <div data-hf-id="hf-o0ah" id="stepper" class="clip" data-start="41.259" data-duration="56.320" data-track-index="5">
+        <div data-hf-id="hf-pdeo" class="step" style="left: 170px"><b data-hf-id="hf-27a2">01</b>Datos</div>
+        <div data-hf-id="hf-dlni" class="step" style="left: 436px"><b data-hf-id="hf-2ll3">02</b>Capas</div>
+        <div data-hf-id="hf-0i9m" class="step" style="left: 702px"><b data-hf-id="hf-2zw4">03</b>Federado</div>
+        <div data-hf-id="hf-l6tt" class="step" style="left: 968px"><b data-hf-id="hf-3e75">04</b>Continuo</div>
+        <div data-hf-id="hf-sh1p" class="step" style="left: 1234px"><b data-hf-id="hf-3si6">05</b>Optimización</div>
+        <div data-hf-id="hf-dm5l" class="step" style="left: 1500px"><b data-hf-id="hf-46t7">06</b>App + Genie</div>
+        <div data-hf-id="hf-zqcf" id="step-hi" style="left: 166px"></div>
+      </div>
+
+      <!-- ================= S05 data ================= -->
+      <section data-hf-id="hf-hv6k" id="s05" class="clip scene" data-start="41.259" data-duration="10.656" data-track-index="1">
+        <div data-hf-id="hf-pso1" class="abs" style="left: 130px; top: 190px; width: 700px">
+          <div data-hf-id="hf-z62c" id="s05-kicker" class="kicker">Datos reales</div>
+          <div data-hf-id="hf-71pr" id="s05-title" class="h2" style="margin-top: 14px; font-size: 54px">Comisión de Energía de California</div>
+          <div data-hf-id="hf-5urv" style="display: flex; flex-direction: column; gap: 18px; margin-top: 40px">
+            <div data-hf-id="hf-od3b" id="s05-st1" class="stat"><b data-hf-id="hf-lvpr" id="s05-c1">0</b><span data-hf-id="hf-g3em">condados</span></div>
+            <div data-hf-id="hf-dhlo" id="s05-st2" class="stat"><b data-hf-id="hf-bmm4" id="s05-c2">2008</b><span data-hf-id="hf-7s82">– 2024 · mensual</span></div>
+            <div data-hf-id="hf-e99h" id="s05-st3" class="stat"><b data-hf-id="hf-1tg5" id="s05-c3">0</b><span data-hf-id="hf-nvdk">registros mensuales</span></div>
+          </div>
+          <div data-hf-id="hf-0k9z" style="display: flex; align-items: center; gap: 14px; margin-top: 46px">
+            <div data-hf-id="hf-3d9t" id="s05-l1" class="layer" style="background: #c98d5a">Bronce</div>
+            <div data-hf-id="hf-kke6" id="s05-a1" class="arrow">→</div>
+            <div data-hf-id="hf-9p4z" id="s05-l2" class="layer" style="background: #c9d1de">Plata</div>
+            <div data-hf-id="hf-wbb7" id="s05-a2" class="arrow">→</div>
+            <div data-hf-id="hf-odbl" id="s05-l3" class="layer" style="background: var(--accent)">Oro</div>
+          </div>
+        </div>
+        <div data-hf-id="hf-vtcu" id="s05-win" class="win" style="left: 880px; top: 200px; width: 920px">
+          <div data-hf-id="hf-ch1a" class="win-bar"><i data-hf-id="hf-ylp6"></i><i data-hf-id="hf-0l8b"></i><i data-hf-id="hf-0zjc"></i><span data-hf-id="hf-m1cg">Overview · consumo por condado</span></div>
+          <div data-hf-id="hf-1s2t" class="win-view" data-layout-allow-overflow><img data-hf-id="hf-sljl" id="s05-img" class="win-zoom" src="assets/screens/overview.png" alt="" style="transform-origin: 35% 72%" /></div>
+        </div>
+      </section>
+
+      <!-- ================= S06 federated ================= -->
+      <section data-hf-id="hf-qayx" id="s06" class="clip scene" data-start="51.915" data-duration="11.552" data-track-index="1">
+        <div data-hf-id="hf-tpl0" class="abs" style="left: 1060px; top: 170px">
+          <div data-hf-id="hf-kscl" id="s06-kicker" class="kicker">Aprendizaje federado</div>
+        </div>
+        <div data-hf-id="hf-p2hc" id="s06-spokes"></div>
+        <div data-hf-id="hf-lad2" id="s06-hub" data-layout-allow-overlap style="left: 425px; top: 445px">Modelo global<small data-hf-id="hf-bs29">FedAvg</small></div>
+        <div data-hf-id="hf-axdm" id="s06-nodes"></div>
+        <div data-hf-id="hf-zn7e" id="s06-packets" data-layout-allow-overlap></div>
+        <div data-hf-id="hf-8590" id="s06-note">Solo viajan los <em data-hf-id="hf-gyqg">pesos del modelo</em>. Los datos se quedan en cada región.</div>
+        <div data-hf-id="hf-zzos" class="abs" style="left: 1060px; top: 240px; width: 760px">
+          <div data-hf-id="hf-a1uv" id="s06-chart-title" style="font-size: 30px; font-weight: 700">Error de pronóstico <span data-hf-id="hf-vria" style="color: var(--muted); font-weight: 400">(sMAPE, menor es mejor)</span></div>
+          <div data-hf-id="hf-vvr4" id="s06-chart-sub" class="tag" style="margin: 8px 0 34px">Ventana de prueba · 58 condados</div>
+          <div data-hf-id="hf-evvk" id="s06-b0" class="bar-row best"><span data-hf-id="hf-yb25">Federado + ajuste local</span><div data-hf-id="hf-2kxp" class="bar-track"><i data-hf-id="hf-7xxl" class="bar" style="width: 68.8%; background: var(--accent)"></i></div><b data-hf-id="hf-svce">6.19%</b></div>
+          <div data-hf-id="hf-e817" id="s06-b1" class="bar-row"><span data-hf-id="hf-9rwf">Local por región</span><div data-hf-id="hf-dok1" class="bar-track"><i data-hf-id="hf-6seq" class="bar" style="width: 69.9%"></i></div><b data-hf-id="hf-vsj7">6.29%</b></div>
+          <div data-hf-id="hf-5k5c" id="s06-b2" class="bar-row"><span data-hf-id="hf-mfgh">Federado (FedAvg)</span><div data-hf-id="hf-evh4" class="bar-track"><i data-hf-id="hf-fb5v" class="bar" style="width: 71.9%"></i></div><b data-hf-id="hf-aeqj">6.47%</b></div>
+          <div data-hf-id="hf-6bt5" id="s06-b3" class="bar-row"><span data-hf-id="hf-lf0d">Centralizado</span><div data-hf-id="hf-eh63" class="bar-track"><i data-hf-id="hf-4ewu" class="bar" style="width: 72.5%"></i></div><b data-hf-id="hf-d6us">6.53%</b></div>
+          <div data-hf-id="hf-xnxa" id="s06-b4" class="bar-row"><span data-hf-id="hf-3qx9">Estacional ingenuo</span><div data-hf-id="hf-chmy" class="bar-track"><i data-hf-id="hf-zdln" class="bar" style="width: 92.4%"></i></div><b data-hf-id="hf-u14q">8.31%</b></div>
+        </div>
+      </section>
+
+      <!-- ================= S07 continuous ================= -->
+      <section data-hf-id="hf-7utp" id="s07" class="clip scene" data-start="63.467" data-duration="9.568" data-track-index="1">
+        <div data-hf-id="hf-odbz" class="abs" style="left: 130px; top: 170px">
+          <div data-hf-id="hf-8qw3" id="s07-kicker" class="kicker">Aprendizaje continuo</div>
+          <div data-hf-id="hf-u1xu" id="s07-title" class="h2" style="margin-top: 14px; font-size: 56px">Un modelo nuevo solo entra si mejora</div>
+        </div>
+        <div data-hf-id="hf-s810" id="s07-rail"></div>
+        <div data-hf-id="hf-m4oq" id="s07-ticks"></div>
+        <div data-hf-id="hf-1yqe" id="s07-champ" style="left: 200px">Campeón v1</div>
+        <div data-hf-id="hf-7b8d" class="abs" style="left: 130px; top: 760px; display: flex; gap: 22px">
+          <div data-hf-id="hf-l620" id="s07-k1" class="pill">9 candidatos entrenados</div>
+          <div data-hf-id="hf-wit0" id="s07-k2" class="pill hot">4 promovidos</div>
+          <div data-hf-id="hf-hvnk" id="s07-k3" class="pill">Campeón actual: v7</div>
+        </div>
+      </section>
+
+      <!-- ================= S08 optimization ================= -->
+      <section data-hf-id="hf-m4h9" id="s08" class="clip scene" data-start="73.035" data-duration="10.912" data-track-index="1">
+        <div data-hf-id="hf-5y4g" id="s08-win" class="win" style="left: 120px; top: 170px; width: 940px">
+          <div data-hf-id="hf-cvcb" class="win-bar"><i data-hf-id="hf-zsm9"></i><i data-hf-id="hf-06xa"></i><i data-hf-id="hf-26gf"></i><span data-hf-id="hf-9x8y">Service center planning</span></div>
+          <div data-hf-id="hf-86gp" class="win-view" data-layout-allow-overflow><img data-hf-id="hf-8zqg" id="s08-img" class="win-zoom" src="assets/screens/service-2.png" alt="" style="transform-origin: 56% 12%" /></div>
+        </div>
+        <div data-hf-id="hf-7o24" class="abs" style="left: 1110px; top: 170px; width: 700px">
+          <div data-hf-id="hf-bjbr" id="s08-kicker" class="kicker">Optimización del servicio</div>
+          <div data-hf-id="hf-d8qf" id="s08-card" class="metric-card" style="margin-top: 22px">
+            <h5 data-hf-id="hf-1xcy">Tiempo promedio de respuesta</h5>
+            <div data-hf-id="hf-vf1u" class="big"><span data-hf-id="hf-s1e6" id="s08-num">228</span><small data-hf-id="hf-g8vs">min</small></div>
+            <div data-hf-id="hf-x43u" id="s08-was" class="tag" style="margin-top: 6px">Plan estático: 228 min → con pronósticos: 131 min</div>
+          </div>
+          <div data-hf-id="hf-w85j" id="s08-card2" class="metric-card" style="margin-top: 22px">
+            <h5 data-hf-id="hf-lkwl">Incidentes atendidos en 90 min</h5>
+            <div data-hf-id="hf-2f3o" class="cmp"><span data-hf-id="hf-hz0n">Estático</span><div data-hf-id="hf-c3bx" class="bar-track"><i data-hf-id="hf-17km" id="s08-bar1" class="bar" style="width: 24.6%"></i></div><b data-hf-id="hf-d5iq">24.6%</b></div>
+            <div data-hf-id="hf-ifpo" class="cmp"><span data-hf-id="hf-7lim">Con pronósticos</span><div data-hf-id="hf-da90" class="bar-track"><i data-hf-id="hf-6lze" id="s08-bar2" class="bar" style="width: 38.2%; background: var(--good)"></i></div><b data-hf-id="hf-0oia" style="color: var(--good)">38.2%</b></div>
+          </div>
+          <div data-hf-id="hf-qkzi" id="s08-note" class="tag" style="margin-top: 20px; color: var(--accent)">Simulación con datos operativos sintéticos</div>
+        </div>
+      </section>
+
+      <!-- ================= S09 app tour ================= -->
+      <section data-hf-id="hf-144b" id="s09" class="clip scene" data-start="83.947" data-duration="7.008" data-track-index="1">
+        <div data-hf-id="hf-y14l" id="s09-g0" class="cell" style="left: 170px; top: 150px"><div data-hf-id="hf-v0ka" class="win"><div data-hf-id="hf-d9nc" class="win-bar"><i data-hf-id="hf-2krg"></i><i data-hf-id="hf-oz7w"></i><i data-hf-id="hf-okwv"></i></div><img data-hf-id="hf-211o" src="assets/screens/overview.png" alt="" /></div><div data-hf-id="hf-82ey" class="cell-lbl">Mapa y overview</div><div data-hf-id="hf-hsp4" id="s09-r0" class="cell-ring"></div></div>
+        <div data-hf-id="hf-y39s" id="s09-g1" class="cell" style="left: 710px; top: 150px"><div data-hf-id="hf-13um" class="win"><div data-hf-id="hf-ahi5" class="win-bar"><i data-hf-id="hf-o6lu"></i><i data-hf-id="hf-jqbp"></i><i data-hf-id="hf-qkg0"></i></div><img data-hf-id="hf-dr2w" src="assets/screens/forecasting.png" alt="" /></div><div data-hf-id="hf-r78y" class="cell-lbl">Pronósticos</div><div data-hf-id="hf-ikcx" id="s09-r1" class="cell-ring"></div></div>
+        <div data-hf-id="hf-98r3" id="s09-g2" class="cell" style="left: 1250px; top: 150px"><div data-hf-id="hf-1i5n" class="win"><div data-hf-id="hf-avt6" class="win-bar"><i data-hf-id="hf-q64z"></i><i data-hf-id="hf-prty"></i><i data-hf-id="hf-pdix"></i></div><img data-hf-id="hf-2ke9" src="assets/screens/federated.png" alt="" /></div><div data-hf-id="hf-02g8" class="cell-lbl">Entrenamiento federado</div><div data-hf-id="hf-migy" id="s09-r2" class="cell-ring"></div></div>
+        <div data-hf-id="hf-ddb4" id="s09-g3" class="cell" style="left: 170px; top: 545px"><div data-hf-id="hf-1wgo" class="win"><div data-hf-id="hf-ba47" class="win-bar"><i data-hf-id="hf-hqsk"></i><i data-hf-id="hf-hchj"></i><i data-hf-id="hf-8d0n"></i></div><img data-hf-id="hf-qtxk" src="assets/screens/continuous.png" alt="" /></div><div data-hf-id="hf-43lt" class="cell-lbl">Aprendizaje continuo</div><div data-hf-id="hf-qgkz" id="s09-r3" class="cell-ring"></div></div>
+        <div data-hf-id="hf-smrn" id="s09-g4" class="cell" style="left: 710px; top: 545px"><div data-hf-id="hf-z4bh" class="win"><div data-hf-id="hf-bof8" class="win-bar"><i data-hf-id="hf-8rbo"></i><i data-hf-id="hf-7kel"></i><i data-hf-id="hf-7ypm"></i></div><img data-hf-id="hf-3crw" src="assets/screens/service.png" alt="" /></div><div data-hf-id="hf-b2q0" class="cell-lbl">Planificación del servicio</div><div data-hf-id="hf-2z3g" id="s09-r4" class="cell-ring"></div></div>
+        <div data-hf-id="hf-enis" id="s09-g5" class="cell" style="left: 1250px; top: 545px"><div data-hf-id="hf-zimi" class="win"><div data-hf-id="hf-f96h" class="win-bar"><i data-hf-id="hf-9y8r"></i><i data-hf-id="hf-acjs"></i><i data-hf-id="hf-95mp"></i></div><img data-hf-id="hf-d0kp" src="assets/screens/genie.png" alt="" /></div><div data-hf-id="hf-3mjb" class="cell-lbl">Asistente Genie</div><div data-hf-id="hf-3qr9" id="s09-r5" class="cell-ring"></div></div>
+      </section>
+
+      <!-- ================= S10 genie ================= -->
+      <section data-hf-id="hf-ysjd" id="s10" class="clip scene" data-start="90.955" data-duration="6.624" data-track-index="1">
+        <div data-hf-id="hf-8tas" id="s10-win" class="win" style="left: 400px; top: 140px; width: 1120px">
+          <div data-hf-id="hf-fnhi" class="win-bar"><i data-hf-id="hf-9jxq"></i><i data-hf-id="hf-bjgv"></i><i data-hf-id="hf-bxrw"></i><span data-hf-id="hf-ahy7">Genie assistant · respuesta en vivo</span></div>
+          <img data-hf-id="hf-6zh9" src="assets/screens/genie.png" alt="" />
+          <div data-hf-id="hf-vipc" id="s10-hl1" class="hl" style="left: 290px; top: 278px; width: 760px; height: 52px"></div>
+          <div data-hf-id="hf-7op3" id="s10-hl2" class="hl" style="left: 300px; top: 404px; width: 768px; height: 40px"></div>
+          <div data-hf-id="hf-8h4h" id="s10-t1" class="hl-tag" style="left: 860px; top: 222px">Respuesta con datos reales</div>
+          <div data-hf-id="hf-e8t4" id="s10-t2" class="hl-tag" style="left: 900px; top: 452px">SQL generado</div>
+        </div>
+        <div data-hf-id="hf-ke5g" id="s10-input"><span data-hf-id="hf-ejne" id="s10-text"></span><span data-hf-id="hf-bwe8" id="s10-caret"></span></div>
+      </section>
+
+      <!-- ================= S11 outro ================= -->
+      <section data-hf-id="hf-j418" id="s11" class="clip scene" data-start="97.579" data-duration="8.120" data-track-index="1">
+        <div data-hf-id="hf-rf7f" class="abs" style="left: 0; right: 0; top: 220px; display: flex; flex-direction: column; align-items: center; text-align: center">
+          <svg data-hf-id="hf-dg4s" id="s11-bolt" viewBox="0 0 64 64"><path data-hf-id="hf-2mdb" d="M36 4 12 36h16l-4 24 26-34H34z"/></svg>
+          <div data-hf-id="hf-wfun" id="s11-title" class="h1" style="font-size: 120px; margin-top: 18px">EnergyWise <span data-hf-id="hf-htg1" style="color: var(--accent)">AI</span></div>
+          <div data-hf-id="hf-b3jk" style="display: flex; gap: 22px; margin-top: 44px">
+            <div data-hf-id="hf-quf1" id="s11-p1" class="pill">Datos reales</div>
+            <div data-hf-id="hf-0vve" id="s11-p2" class="pill">Aprendizaje federado</div>
+            <div data-hf-id="hf-7c3k" id="s11-p3" class="pill hot">Decisiones más rápidas</div>
+          </div>
+          <div data-hf-id="hf-ar1o" id="s11-foot" class="tag" style="margin-top: 50px">Prototipo de investigación · Databricks · operaciones simuladas con datos sintéticos</div>
+        </div>
+      </section>
+
+      <!-- captions -->
+      <div data-hf-id="hf-ghnk" id="cap-s01-0" class="clip cap" data-start="0.350" data-duration="4.534" data-track-index="6"><span data-hf-id="hf-9vyz">California consume casi 283 teravatios-hora de electricidad al año.</span></div>
+      <div data-hf-id="hf-8wa3" id="cap-s01-1" class="clip cap" data-start="4.884" data-duration="1.744" data-track-index="6"><span data-hf-id="hf-kb7m">¿Dónde va a crecer la demanda?</span></div>
+      <div data-hf-id="hf-k022" id="cap-s01-2" class="clip cap" data-start="6.629" data-duration="3.662" data-track-index="6"><span data-hf-id="hf-x2v9">¿Y dónde deben estar los equipos de servicio cuando algo falla?</span></div>
+      <div data-hf-id="hf-8gju" id="cap-s02-0" class="clip cap" data-start="11.091" data-duration="3.266" data-track-index="6"><span data-hf-id="hf-an2r">El problema: los datos de cada región viven por separado,</span></div>
+      <div data-hf-id="hf-54q2" id="cap-s02-1" class="clip cap" data-start="14.357" data-duration="2.006" data-track-index="6"><span data-hf-id="hf-yz5u">y no siempre se pueden centralizar.</span></div>
+      <div data-hf-id="hf-y3ei" id="cap-s02-2" class="clip cap" data-start="16.363" data-duration="3.667" data-track-index="6"><span data-hf-id="hf-7wtp">Y planificar solo con el pasado deja zonas enteras desatendidas.</span></div>
+      <div data-hf-id="hf-aq7c" id="cap-s03-0" class="clip cap" data-start="20.830" data-duration="3.305" data-track-index="6"><span data-hf-id="hf-xhef">EnergyWise AI es un prototipo de investigación en Databricks.</span></div>
+      <div data-hf-id="hf-0q42" id="cap-s03-1" class="clip cap" data-start="24.135" data-duration="2.655" data-track-index="6"><span data-hf-id="hf-d4j8">Convierte datos reales de consumo en pronósticos,</span></div>
+      <div data-hf-id="hf-mlo5" id="cap-s03-2" class="clip cap" data-start="26.790" data-duration="2.872" data-track-index="6"><span data-hf-id="hf-wseg">y esos pronósticos en mejores decisiones de servicio.</span></div>
+      <div data-hf-id="hf-hg02" id="cap-s04-0" class="clip cap" data-start="30.462" data-duration="1.753" data-track-index="6"><span data-hf-id="hf-272n">Así funciona, de punta a punta:</span></div>
+      <div data-hf-id="hf-wiqh" id="cap-s04-1" class="clip cap" data-start="32.215" data-duration="2.884" data-track-index="6"><span data-hf-id="hf-ptl4">datos reales, limpieza en capas, modelos federados,</span></div>
+      <div data-hf-id="hf-8lu8" id="cap-s04-2" class="clip cap" data-start="35.098" data-duration="2.657" data-track-index="6"><span data-hf-id="hf-xi52">aprendizaje continuo, optimización del servicio</span></div>
+      <div data-hf-id="hf-jjhl" id="cap-s04-3" class="clip cap" data-start="37.756" data-duration="3.053" data-track-index="6"><span data-hf-id="hf-z539">y una app con un asistente de inteligencia artificial.</span></div>
+      <div data-hf-id="hf-2vgg" id="cap-s05-0" class="clip cap" data-start="41.609" data-duration="4.280" data-track-index="6"><span data-hf-id="hf-ple0">Todo empieza con el consumo mensual de la Comisión de Energía de California:</span></div>
+      <div data-hf-id="hf-wkyl" id="cap-s05-1" class="clip cap" data-start="45.889" data-duration="3.379" data-track-index="6"><span data-hf-id="hf-v0w1">58 condados, de 2008 a 2024,</span></div>
+      <div data-hf-id="hf-q39g" id="cap-s05-2" class="clip cap" data-start="49.269" data-duration="2.196" data-track-index="6"><span data-hf-id="hf-0z0k">limpiados en capas bronce, plata y oro.</span></div>
+      <div data-hf-id="hf-3x1h" id="cap-s06-0" class="clip cap" data-start="52.265" data-duration="1.058" data-track-index="6"><span data-hf-id="hf-oepu">Aquí está la clave.</span></div>
+      <div data-hf-id="hf-d3jm" id="cap-s06-1" class="clip cap" data-start="53.323" data-duration="3.621" data-track-index="6"><span data-hf-id="hf-ag15">Cinco regiones entrenan un mismo modelo con aprendizaje federado:</span></div>
+      <div data-hf-id="hf-7ndk" id="cap-s06-2" class="clip cap" data-start="56.945" data-duration="2.785" data-track-index="6"><span data-hf-id="hf-bi3m">solo viajan los pesos del modelo, nunca los datos.</span></div>
+      <div data-hf-id="hf-1k9y" id="cap-s06-3" class="clip cap" data-start="59.730" data-duration="3.287" data-track-index="6"><span data-hf-id="hf-avdv">Y el modelo federado con ajuste local logra el menor error.</span></div>
+      <div data-hf-id="hf-zkog" id="cap-s07-0" class="clip cap" data-start="63.817" data-duration="4.713" data-track-index="6"><span data-hf-id="hf-y9x9">Después, un ciclo de aprendizaje continuo reentrena cada tres meses, con datos nuevos.</span></div>
+      <div data-hf-id="hf-ptf3" id="cap-s07-1" class="clip cap" data-start="68.530" data-duration="4.055" data-track-index="6"><span data-hf-id="hf-9yux">De nueve candidatos, solo cuatro superaron al campeón y fueron promovidos.</span></div>
+      <div data-hf-id="hf-tbjf" id="cap-s08-0" class="clip cap" data-start="73.385" data-duration="4.442" data-track-index="6"><span data-hf-id="hf-7cp4">Con esos pronósticos, un optimizador decide dónde abrir centros de servicio.</span></div>
+      <div data-hf-id="hf-fguz" id="cap-s08-1" class="clip cap" data-start="77.827" data-duration="2.864" data-track-index="6"><span data-hf-id="hf-gylu">En la simulación, el tiempo promedio de respuesta</span></div>
+      <div data-hf-id="hf-5qzz" id="cap-s08-2" class="clip cap" data-start="80.691" data-duration="2.806" data-track-index="6"><span data-hf-id="hf-7cvv">baja de 228 a 131 minutos.</span></div>
+      <div data-hf-id="hf-muz9" id="cap-s09-0" class="clip cap" data-start="84.297" data-duration="2.342" data-track-index="6"><span data-hf-id="hf-uwry">Todo se explora en una app de seis páginas:</span></div>
+      <div data-hf-id="hf-zv7i" id="cap-s09-1" class="clip cap" data-start="86.639" data-duration="3.866" data-track-index="6"><span data-hf-id="hf-34sw">el mapa, los pronósticos, el entrenamiento federado y la planificación.</span></div>
+      <div data-hf-id="hf-1j3r" id="cap-s10-0" class="clip cap" data-start="91.305" data-duration="2.968" data-track-index="6"><span data-hf-id="hf-bfm9">Y con Genie, cualquiera pregunta en lenguaje natural.</span></div>
+      <div data-hf-id="hf-x7yf" id="cap-s10-1" class="clip cap" data-start="94.273" data-duration="2.856" data-track-index="6"><span data-hf-id="hf-u93j">Responde con datos reales y muestra el SQL que usó.</span></div>
+      <div data-hf-id="hf-4xwi" id="cap-s11-0" class="clip cap" data-start="97.929" data-duration="2.917" data-track-index="6"><span data-hf-id="hf-kbyn">EnergyWise AI: datos reales, aprendizaje federado</span></div>
+      <div data-hf-id="hf-afqc" id="cap-s11-1" class="clip cap" data-start="100.846" data-duration="2.203" data-track-index="6"><span data-hf-id="hf-mkjo">y decisiones de servicio más rápidas.</span></div>
+
+      <!-- narration -->
+      <audio data-hf-id="hf-rtx8" id="vo-s01" src="assets/vo/s01.wav" data-start="0.350" data-duration="9.941" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-ajge" id="vo-s02" src="assets/vo/s02.wav" data-start="11.091" data-duration="8.939" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-5xc5" id="vo-s03" src="assets/vo/s03.wav" data-start="20.830" data-duration="8.832" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-0x17" id="vo-s04" src="assets/vo/s04.wav" data-start="30.462" data-duration="10.347" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-eenv" id="vo-s05" src="assets/vo/s05.wav" data-start="41.609" data-duration="9.856" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-tevi" id="vo-s06" src="assets/vo/s06.wav" data-start="52.265" data-duration="10.752" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-fbf9" id="vo-s07" src="assets/vo/s07.wav" data-start="63.817" data-duration="8.768" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-xmrg" id="vo-s08" src="assets/vo/s08.wav" data-start="73.385" data-duration="10.112" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-62af" id="vo-s09" src="assets/vo/s09.wav" data-start="84.297" data-duration="6.208" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-ychg" id="vo-s10" src="assets/vo/s10.wav" data-start="91.305" data-duration="5.824" data-track-index="7" data-volume="1"></audio>
+      <audio data-hf-id="hf-zg05" id="vo-s11" src="assets/vo/s11.wav" data-start="97.929" data-duration="5.120" data-track-index="7" data-volume="1"></audio>
+    </div>
+
+    <script>
+      const S = {"s01": 0.0, "s02": 10.741, "s03": 20.48, "s04": 30.112, "s05": 41.259, "s06": 51.915, "s07": 63.467, "s08": 73.035, "s09": 83.947, "s10": 90.955, "s11": 97.579};
+      const LEAD = 0.35;
+      const at = (sid, t) => S[sid] + LEAD + t; // t is relative to the voice start of a scene
+      const tl = gsap.timeline({ paused: true });
+      const pow = "power3.out";
+
+      // Counter: seek-safe proxy tween that writes formatted text.
+      function count(el, from, to, start, dur, fmt) {
+        const node = document.getElementById(el);
+        const proxy = { v: from };
+        tl.fromTo(proxy, { v: from }, { v: to, duration: dur, ease: "power2.out", onUpdate: () => { node.textContent = fmt(proxy.v); } }, start);
+      }
+      const int = (v) => Math.round(v).toLocaleString("en-US");
+
+      // ---------- persistent background ambience ----------
+      tl.fromTo("#glow-a", { x: 0, y: 0, scale: 1 }, { x: 140, y: 90, scale: 1.12, duration: 9, ease: "sine.inOut", yoyo: true, repeat: 11 }, 0);
+      tl.fromTo("#glow-b", { x: 0, y: 0, scale: 1.05 }, { x: -120, y: -70, scale: 0.95, duration: 11, ease: "sine.inOut", yoyo: true, repeat: 9 }, 0);
+      tl.fromTo("#bg-grid", { backgroundPosition: "0px 0px" }, { backgroundPosition: "96px 192px", duration: 105.699, ease: "none" }, 0);
+
+      // ---------- S01 ----------
+      tl.fromTo("#s01-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.5, ease: pow }, at("s01", -0.2));
+      tl.fromTo("#s01-numrow", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.6, ease: "back.out(1.6)" }, at("s01", 0.1));
+      count("s01-num", 0, 282.8, at("s01", 0.2), 2.4, (v) => v.toFixed(1));
+      tl.fromTo("#s01-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: pow }, at("s01", 1.2));
+      tl.fromTo("#s01-mapwrap", { opacity: 0, scale: 0.86, rotation: -4 }, { opacity: 1, scale: 1, rotation: 0, duration: 1.2, ease: "expo.out" }, at("s01", 0.4));
+      tl.fromTo("#s01-map", { scale: 1 }, { scale: 1.06, duration: 9, ease: "sine.inOut" }, at("s01", 0.4));
+      tl.fromTo("#s01-q1", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.55, ease: pow }, at("s01", 4.0));
+      tl.fromTo("#s01-q2", { opacity: 0, x: -60 }, { opacity: 1, x: 0, duration: 0.55, ease: pow }, at("s01", 6.0));
+      ["1", "2", "3"].forEach((k, i) => {
+        const t0 = at("s01", 4.3 + i * 0.5);
+        tl.fromTo(`#s01-d${k}`, { scale: 0 }, { scale: 1, duration: 0.35, ease: "back.out(3)" }, t0);
+        tl.fromTo(`#s01-p${k}`, { scale: 0.4, opacity: 0.9 }, { scale: 2.6, opacity: 0, duration: 1.3, ease: "power1.out", repeat: 3 }, t0);
+      });
+
+      // ---------- S02 ----------
+      tl.fromTo("#s02-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s02", -0.2));
+      tl.fromTo("#s02-title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.55, ease: pow }, at("s02", 0.0));
+      [0, 1, 2, 3, 4].forEach((i) => {
+        tl.fromTo(`#s02-r${i}`, { opacity: 0, scale: 0.7, y: 30 }, { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "back.out(1.7)" }, at("s02", 0.6 + i * 0.22));
+        tl.fromTo(`#s02-r${i} .lock`, { scale: 0 }, { scale: 1, duration: 0.35, ease: "back.out(3)" }, at("s02", 2.2 + i * 0.12));
+      });
+      tl.fromTo("#s02-hub", { opacity: 0, scale: 0.8 }, { opacity: 1, scale: 1, duration: 0.5, ease: pow }, at("s02", 2.6));
+      tl.fromTo("#s02-x", { opacity: 0, scale: 2.2, rotation: -20 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.45, ease: "back.out(2)" }, at("s02", 3.6));
+      tl.to("#s02-hub", { opacity: 0.35, duration: 0.4 }, at("s02", 3.7));
+      tl.fromTo("#s02-callout", { opacity: 0, x: 60 }, { opacity: 1, x: 0, duration: 0.55, ease: pow }, at("s02", 5.6));
+      count("s02-under", 0, 41, at("s02", 5.8), 1.6, int);
+
+      // ---------- S03 ----------
+      tl.fromTo("#s03-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s03", -0.2));
+      tl.fromTo("#s03-title", { opacity: 0, y: 50, scale: 0.94 }, { opacity: 1, y: 0, scale: 1, duration: 0.7, ease: "expo.out" }, at("s03", 0.0));
+      tl.fromTo("#s03-sub", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: pow }, at("s03", 1.2));
+      tl.fromTo("#s03-win", { opacity: 0, rotationY: -28, x: 120, transformPerspective: 1600 }, { opacity: 1, rotationY: -10, x: 0, transformPerspective: 1600, duration: 1.3, ease: "expo.out" }, at("s03", 0.5));
+      tl.to("#s03-win", { rotationY: -4, scale: 1.04, duration: 7, ease: "sine.inOut" }, at("s03", 1.8));
+      tl.fromTo("#s03-c1", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s03", 4.2));
+      tl.fromTo("#s03-c2", { opacity: 0, x: -40 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s03", 5.0));
+      tl.fromTo("#s03-c3", { opacity: 0, x: -40, scale: 0.95 }, { opacity: 1, x: 0, scale: 1, duration: 0.5, ease: "back.out(2)" }, at("s03", 6.3));
+
+      // ---------- S04 pipeline ----------
+      tl.fromTo("#s04-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s04", -0.2));
+      tl.fromTo("#s04-title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.55, ease: pow }, at("s04", 0.0));
+      const n4 = (i) => at("s04", 1.9 + i * 1.35);
+      for (let i = 0; i < 6; i++) {
+        tl.fromTo(`#s04-n${i}`, { opacity: 0, y: 50, scale: 0.85 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "back.out(1.8)" }, n4(i));
+        tl.fromTo(`#s04-n${i}`, { borderColor: "#f5a524" }, { borderColor: "#2c3854", duration: 1.2, ease: "power1.in" }, n4(i) + 0.4);
+      }
+      tl.fromTo("#s04-line", { scaleX: 0 }, { scaleX: 1, duration: 6.75, ease: "none" }, n4(0));
+      ["a", "b", "c"].forEach((k, i) => {
+        tl.fromTo(`#s04-p${k}`, { x: 240, opacity: 0 }, { x: 1670, opacity: 1, duration: 2.4, ease: "none", repeat: 1 }, n4(5) + 0.3 + i * 0.8);
+      });
+
+      // ---------- stepper ----------
+      tl.fromTo("#stepper", { opacity: 0, y: -30 }, { opacity: 1, y: 0, duration: 0.5, ease: pow }, S.s05);
+      const stepX = (i) => 166 + i * 266;
+      tl.set("#step-hi", { x: 0 }, S.s05);
+      tl.to("#step-hi", { x: stepX(1) - 166, duration: 0.5, ease: "power2.inOut" }, at("s05", 7.2));
+      tl.to("#step-hi", { x: stepX(2) - 166, duration: 0.5, ease: "power2.inOut" }, S.s06);
+      tl.to("#step-hi", { x: stepX(3) - 166, duration: 0.5, ease: "power2.inOut" }, S.s07);
+      tl.to("#step-hi", { x: stepX(4) - 166, duration: 0.5, ease: "power2.inOut" }, S.s08);
+      tl.to("#step-hi", { x: stepX(5) - 166, duration: 0.5, ease: "power2.inOut" }, S.s09);
+
+      // ---------- S05 data ----------
+      tl.fromTo("#s05-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s05", 0.0));
+      tl.fromTo("#s05-title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.55, ease: pow }, at("s05", 0.4));
+      tl.fromTo("#s05-win", { opacity: 0, x: 80 }, { opacity: 1, x: 0, duration: 0.9, ease: "expo.out" }, at("s05", 0.6));
+      tl.fromTo("#s05-img", { scale: 1 }, { scale: 1.75, duration: 8, ease: "sine.inOut" }, at("s05", 1.6));
+      tl.fromTo("#s05-st1", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: pow }, at("s05", 3.6));
+      count("s05-c1", 0, 58, at("s05", 3.6), 1.0, int);
+      tl.fromTo("#s05-st2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: pow }, at("s05", 4.6));
+      tl.fromTo("#s05-st3", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.45, ease: pow }, at("s05", 5.4));
+      count("s05-c3", 0, 11832, at("s05", 5.4), 1.4, int);
+      ["l1", "a1", "l2", "a2", "l3"].forEach((k, i) => {
+        tl.fromTo(`#s05-${k}`, { opacity: 0, y: 30, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.4, ease: "back.out(2)" }, at("s05", 7.2 + i * 0.35));
+      });
+
+      // ---------- S06 federated (built from constants) ----------
+      const HUB = { x: 540, y: 560 };
+      const R = 290;
+      const regions = ["Bay Area", "North State & Sierra", "Central Valley", "Central Coast", "Southern California"];
+      const angles = [-90, -18, 54, 126, 198];
+      const spokes = document.getElementById("s06-spokes");
+      const nodes = document.getElementById("s06-nodes");
+      const packets = document.getElementById("s06-packets");
+      const pos = angles.map((a) => ({ x: HUB.x + R * Math.cos((a * Math.PI) / 180), y: HUB.y + R * Math.sin((a * Math.PI) / 180) }));
+      pos.forEach((p, i) => {
+        const len = Math.hypot(p.x - HUB.x, p.y - HUB.y);
+        const ang = (Math.atan2(p.y - HUB.y, p.x - HUB.x) * 180) / Math.PI;
+        spokes.insertAdjacentHTML("beforeend", `<div id="s06-sp${i}" class="spoke" style="left:${HUB.x}px;top:${HUB.y - 2}px;width:${len}px;transform:rotate(${ang}deg)"></div>`);
+        const below = p.y > HUB.y + 40;
+        nodes.insertAdjacentHTML("beforeend", `<div id="s06-n${i}" class="fnode" style="left:${p.x}px;top:${p.y}px"><svg class="icon" viewBox="0 0 64 64"><ellipse cx="32" cy="14" rx="20" ry="7"/><path d="M12 14v36c0 4 9 7 20 7s20-3 20-7V14"/><path d="M12 32c0 4 9 7 20 7s20-3 20-7"/></svg></div><div id="s06-l${i}" class="flabel" style="left:${p.x}px;top:${below ? p.y + 76 : p.y - 108}px">${regions[i]}</div>`);
+        packets.insertAdjacentHTML("beforeend", `<div id="s06-k${i}" class="packet" data-layout-allow-overlap style="left:0;top:0">w</div>`);
+      });
+      tl.fromTo("#s06-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s06", 0.0));
+      tl.fromTo("#s06-hub", { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.6, ease: "back.out(1.8)" }, at("s06", 0.5));
+      pos.forEach((p, i) => {
+        tl.fromTo(`#s06-sp${i}`, { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: pow }, at("s06", 1.2 + i * 0.15));
+        tl.fromTo(`#s06-n${i}`, { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(2)" }, at("s06", 1.4 + i * 0.15));
+        tl.fromTo(`#s06-l${i}`, { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("s06", 1.6 + i * 0.15));
+        // Two federated rounds: weights travel region -> hub -> region.
+        for (let r = 0; r < 2; r++) {
+          const t0 = at("s06", 3.0 + r * 2.4);
+          tl.fromTo(`#s06-k${i}`, { x: p.x, y: p.y, opacity: 0 }, { x: HUB.x, y: HUB.y, opacity: 1, duration: 0.9, ease: "power2.inOut" }, t0);
+          tl.to(`#s06-k${i}`, { x: p.x, y: p.y, duration: 0.9, ease: "power2.inOut" }, t0 + 1.1);
+          tl.to(`#s06-k${i}`, { opacity: 0, duration: 0.2 }, t0 + 2.0);
+        }
+      });
+      [0, 1].forEach((r) => {
+        tl.fromTo("#s06-hub", { boxShadow: "0 0 0px rgba(245,165,36,0)" }, { boxShadow: "0 0 70px rgba(245,165,36,0.85)", duration: 0.35, yoyo: true, repeat: 1 }, at("s06", 3.85 + r * 2.4));
+      });
+      tl.fromTo("#s06-note", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.5, ease: pow }, at("s06", 4.4));
+      tl.fromTo("#s06-chart-title", { opacity: 0, y: 20 }, { opacity: 1, y: 0, duration: 0.45, ease: pow }, at("s06", 6.6));
+      tl.fromTo("#s06-chart-sub", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("s06", 6.8));
+      [4, 3, 2, 1, 0].forEach((b, i) => {
+        tl.fromTo(`#s06-b${b}`, { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.35, ease: pow }, at("s06", 7.0 + i * 0.18));
+        tl.fromTo(`#s06-b${b} .bar`, { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "power2.out" }, at("s06", 7.05 + i * 0.18));
+      });
+      tl.fromTo("#s06-b0", { scale: 1 }, { scale: 1.05, duration: 0.3, yoyo: true, repeat: 1, ease: "power1.inOut", transformOrigin: "left center" }, at("s06", 9.2));
+
+      // ---------- S07 continuous ----------
+      const ticks = document.getElementById("s07-ticks");
+      const months = ["dic 22", "mar 23", "jun 23", "sep 23", "dic 23", "mar 24", "jun 24", "sep 24", "dic 24"];
+      const promoted = { 0: "v1", 3: "v4", 5: "v6", 6: "v7" };
+      const tx = (i) => 200 + i * 190;
+      months.forEach((m, i) => {
+        const pro = i in promoted;
+        ticks.insertAdjacentHTML("beforeend", `<div id="s07-t${i}" class="tick" style="left:${tx(i)}px">${i + 1}</div><div id="s07-m${i}" class="tick-lbl" style="left:${tx(i)}px">${m}</div><div id="s07-res${i}" class="tick-res" style="left:${tx(i)}px;color:${pro ? "#f5a524" : "#a3acc0"}">${pro ? "★ promovido " + promoted[i] : "rechazado"}</div>`);
+      });
+      tl.fromTo("#s07-kicker", { opacity: 0, x: -30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s07", 0.0));
+      tl.fromTo("#s07-title", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.55, ease: pow }, at("s07", 0.3));
+      tl.fromTo("#s07-rail", { scaleX: 0 }, { scaleX: 1, duration: 4.4, ease: "none" }, at("s07", 0.8));
+      tl.fromTo("#s07-champ", { opacity: 0, y: -20 }, { opacity: 1, y: 0, duration: 0.4, ease: pow }, at("s07", 1.0));
+      months.forEach((m, i) => {
+        const t0 = at("s07", 0.8 + i * 0.5);
+        tl.fromTo(`#s07-t${i}`, { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 1, duration: 0.35, ease: "back.out(2.4)" }, t0);
+        tl.fromTo(`#s07-m${i}`, { opacity: 0 }, { opacity: 1, duration: 0.3 }, t0);
+        tl.fromTo(`#s07-res${i}`, { opacity: 0, y: -10 }, { opacity: 1, y: 0, duration: 0.3 }, t0 + 0.25);
+        if (i in promoted) {
+          tl.fromTo(`#s07-t${i}`, { borderColor: "#5d6b92", backgroundColor: "#1a2338", color: "#a3acc0" }, { borderColor: "#f5a524", backgroundColor: "#3a2c10", color: "#f5a524", duration: 0.3 }, t0 + 0.25);
+          tl.to("#s07-champ", { x: tx(i) - 200, duration: 0.4, ease: "power2.inOut" }, t0 + 0.25);
+        }
+      });
+      // Champion label follows the latest promotion; derived from a seekable proxy.
+      const champ = document.getElementById("s07-champ");
+      const walk = { i: 0 };
+      tl.fromTo(walk, { i: 0 }, { i: 8, duration: 4.0, ease: "none", onUpdate: () => {
+        const reached = Object.keys(promoted).map(Number).filter((k) => k <= walk.i + 0.4);
+        const latest = reached.length ? Math.max(...reached) : 0;
+        champ.textContent = "Campeón " + promoted[latest];
+      } }, at("s07", 0.8 + 0.45));
+      tl.fromTo("#s07-k1", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: pow }, at("s07", 5.6));
+      tl.fromTo("#s07-k2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "back.out(2)" }, at("s07", 6.2));
+      tl.fromTo("#s07-k3", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: pow }, at("s07", 6.8));
+
+      // ---------- S08 optimization ----------
+      tl.fromTo("#s08-win", { opacity: 0, x: -80 }, { opacity: 1, x: 0, duration: 0.9, ease: "expo.out" }, at("s08", 0.0));
+      tl.fromTo("#s08-img", { scale: 1.45 }, { scale: 1.0, duration: 9.5, ease: "sine.inOut" }, at("s08", 0.2));
+      tl.fromTo("#s08-kicker", { opacity: 0, x: 30 }, { opacity: 1, x: 0, duration: 0.45, ease: pow }, at("s08", 0.4));
+      tl.fromTo("#s08-card", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.55, ease: pow }, at("s08", 4.4));
+      count("s08-num", 228, 131, at("s08", 7.0), 1.6, int);
+      tl.fromTo("#s08-was", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("s08", 8.4));
+      tl.fromTo("#s08-card2", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.55, ease: pow }, at("s08", 5.4));
+      tl.fromTo("#s08-bar1", { scaleX: 0 }, { scaleX: 1, duration: 0.7, ease: "power2.out" }, at("s08", 5.7));
+      tl.fromTo("#s08-bar2", { scaleX: 0 }, { scaleX: 1, duration: 0.9, ease: "power2.out" }, at("s08", 7.2));
+      tl.fromTo("#s08-note", { opacity: 0 }, { opacity: 1, duration: 0.4 }, at("s08", 1.0));
+
+      // ---------- S09 app tour ----------
+      for (let i = 0; i < 6; i++) {
+        tl.fromTo(`#s09-g${i}`, { opacity: 0, y: 60, scale: 0.9 }, { opacity: 1, y: 0, scale: 1, duration: 0.55, ease: "back.out(1.6)" }, at("s09", -0.2 + i * 0.18));
+      }
+      [[0, 2.5], [1, 3.4], [2, 4.2], [4, 5.3]].forEach(([i, t]) => {
+        tl.fromTo(`#s09-r${i}`, { opacity: 0, scale: 0.96 }, { opacity: 1, scale: 1, duration: 0.3, ease: pow }, at("s09", t));
+        tl.to(`#s09-r${i}`, { opacity: 0, duration: 0.4 }, at("s09", t + 0.9));
+      });
+
+      // ---------- S10 genie ----------
+      const question = "Which region has the highest historical electricity consumption?";
+      const qText = document.getElementById("s10-text");
+      const typed = { n: 0 };
+      tl.fromTo("#s10-input", { opacity: 0, y: 30 }, { opacity: 1, y: 0, duration: 0.4, ease: pow }, at("s10", -0.25));
+      tl.fromTo(typed, { n: 0 }, { n: question.length, duration: 1.9, ease: "none", onUpdate: () => { qText.textContent = question.slice(0, Math.round(typed.n)); } }, at("s10", 0.0));
+      tl.fromTo("#s10-caret", { opacity: 1 }, { opacity: 0, duration: 0.3, yoyo: true, repeat: 5, ease: "steps(1)" }, at("s10", 0.0));
+      tl.to("#s10-input", { y: -330, scale: 0.8, opacity: 0, duration: 0.6, ease: "power2.in" }, at("s10", 2.2));
+      tl.fromTo("#s10-win", { opacity: 0, y: 120, scale: 0.92 }, { opacity: 1, y: 0, scale: 1, duration: 0.8, ease: "expo.out" }, at("s10", 2.3));
+      tl.fromTo("#s10-hl1", { opacity: 0, scale: 1.1 }, { opacity: 1, scale: 1, duration: 0.4, ease: pow }, at("s10", 3.2));
+      tl.fromTo("#s10-t1", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: pow }, at("s10", 3.4));
+      tl.fromTo("#s10-hl2", { opacity: 0, scale: 1.1 }, { opacity: 1, scale: 1, duration: 0.4, ease: pow }, at("s10", 4.4));
+      tl.fromTo("#s10-t2", { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.35, ease: pow }, at("s10", 4.6));
+      tl.to("#stepper", { opacity: 0, y: -30, duration: 0.4, ease: "power2.in" }, at("s10", 2.8));
+      tl.to("#s10-win", { scale: 1.32, transformOrigin: "62% 38%", duration: 1.6, ease: "power2.inOut" }, at("s10", 3.0));
+
+      // ---------- S11 outro ----------
+      tl.fromTo("#s11-bolt", { opacity: 0, scale: 0.3, rotation: -25 }, { opacity: 1, scale: 1, rotation: 0, duration: 0.7, ease: "back.out(2.2)" }, at("s11", -0.2));
+      tl.fromTo("#s11-title", { opacity: 0, y: 40 }, { opacity: 1, y: 0, duration: 0.7, ease: "expo.out" }, at("s11", 0.2));
+      tl.fromTo("#s11-p1", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: pow }, at("s11", 1.4));
+      tl.fromTo("#s11-p2", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: pow }, at("s11", 2.2));
+      tl.fromTo("#s11-p3", { opacity: 0, y: 24 }, { opacity: 1, y: 0, duration: 0.4, ease: "back.out(2)" }, at("s11", 3.2));
+      tl.fromTo("#s11-foot", { opacity: 0 }, { opacity: 1, duration: 0.6 }, at("s11", 4.2));
+      tl.fromTo("#s11-bolt", { filter: "drop-shadow(0 0 0px rgba(245,165,36,0))" }, { filter: "drop-shadow(0 0 40px rgba(245,165,36,0.9))", duration: 1.2, yoyo: true, repeat: 3, ease: "sine.inOut" }, at("s11", 0.6));
+
+      // Captions: quick fade-in on their inner span.
+      document.querySelectorAll(".cap").forEach((c) => {
+        const s = parseFloat(c.dataset.start);
+        tl.fromTo(c.querySelector("span"), { opacity: 0, y: 10 }, { opacity: 1, y: 0, duration: 0.2, ease: "power1.out" }, s);
+      });
+
+      window.__timelines["main"] = tl;
+    </script>
+  </body>
+</html>
