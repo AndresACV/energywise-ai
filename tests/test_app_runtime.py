@@ -63,6 +63,21 @@ def test_genie_space_is_optional():
     assert load(ENERGYWISE_GENIE_SPACE_ID=" ").genie_space_id is None
 
 
+def test_admin_mode_requires_an_audit_actor_and_validates_job_id():
+    cfg = load(
+        ENERGYWISE_ADMIN_MODE="true",
+        ENERGYWISE_ADMIN_ACTOR="operations-admin",
+        ENERGYWISE_CONTINUOUS_JOB_ID="123456789",
+    )
+    assert cfg.admin_mode is True
+    assert cfg.admin_actor == "operations-admin"
+    assert cfg.continuous_job_id == "123456789"
+    with pytest.raises(settings.ConfigError, match="ENERGYWISE_ADMIN_ACTOR"):
+        load(ENERGYWISE_ADMIN_MODE="true", ENERGYWISE_ADMIN_ACTOR=" ")
+    with pytest.raises(settings.ConfigError, match="ENERGYWISE_CONTINUOUS_JOB_ID"):
+        load(ENERGYWISE_CONTINUOUS_JOB_ID="job-id")
+
+
 class FakeCursor:
     def __init__(self, rows, fail):
         self.rows, self.fail, self.closed, self.requested = rows, fail, False, None

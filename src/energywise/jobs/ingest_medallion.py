@@ -30,6 +30,7 @@ from energywise.ingestion.boundaries import (
 from energywise.ingestion.cec import read_cec_workbook, to_bronze
 from energywise.ingestion.download import DownloadedFile, download
 from energywise.ingestion.sources import CA_COUNTY_BOUNDARIES, CEC_ELEC_COUNTY_MONTHLY
+from energywise.jobs.data_governance import register_update
 from energywise.jobs.spark_io import spark as _spark
 from energywise.jobs.spark_io import to_spark_safe as _to_spark_safe
 from energywise.processing.pipeline import build_medallion
@@ -121,10 +122,19 @@ def run(settings: Settings, *, force_download: bool = False) -> None:  # pragma:
         "mergeSchema", "true"
     ).saveAsTable(settings.table("data_quality_checks"))
 
+    update_id = register_update(
+        settings,
+        source_sha256=cec.sha256,
+        run_id=run_id,
+        data_through=pd.Timestamp(tables.gold_consumption["period_month"].max()),
+        row_count=len(tables.gold_consumption),
+        checks=checks,
+    )
+
     for name, comment in TABLE_COMMENTS.items():
         escaped = comment.replace("'", "\\'")
         spark.sql(f"COMMENT ON TABLE {settings.table(name)} IS '{escaped}'")
-    log.info("Medallion build complete (run_id=%s)", run_id)
+    log.info("Medallion build complete (run_id=%s, update_id=%s)", run_id, update_id)
 
 
 def main() -> None:  # pragma: no cover

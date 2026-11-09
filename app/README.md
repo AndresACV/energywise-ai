@@ -1,9 +1,9 @@
 # EnergyWise App
 
 Databricks App (Streamlit + Plotly) that reads prepared Gold tables and stored
-predictions only — no training runs in the app. Six pages: overview map, demand
-forecasting, federated learning, continuous learning, service-center planning and a
-Genie assistant.
+predictions only — no training runs in the app. Seven pages: overview map, demand
+forecasting, federated learning, continuous learning, service-center planning,
+materials and logistics, and a Genie assistant.
 
 ## Runtime configuration
 
@@ -21,10 +21,21 @@ value). There is no fallback to an arbitrary warehouse.
 | `ENERGYWISE_GENIE_TIMEOUT_S` | no | 120 | 1–600 s wait per Genie answer |
 | `ENERGYWISE_MAX_QUESTION_CHARS` | no | 500 | 1–4000 characters |
 | `ENERGYWISE_MAX_HISTORY` | no | 20 | 1–200 Genie turns kept per session |
+| `ENERGYWISE_ADMIN_MODE` | no | `false` | Set `true` to show approval controls |
+| `ENERGYWISE_ADMIN_ACTOR` | no | `configured-admin` | Audit label used for approval decisions |
+| `ENERGYWISE_CONTINUOUS_JOB_ID` | no | none | Numeric job ID used to start an approved analysis |
 
 These limits are safeguards, not service-level promises. Each query opens and closes
 its own SQL connection; query results are cached for 15 minutes (at most 128 entries).
 Raw Genie errors and Python tracebacks are not shown in the browser.
+
+The Continuous Learning page includes a dataset-update history. The ingestion job can
+run automatically and records each immutable source snapshot, quality checks and data
+lineage in `data_update_requests`; model analysis remains blocked until an administrator
+approves a `PENDING_REVIEW` row. Enabling `ENERGYWISE_ADMIN_MODE` is only a UI/runtime
+switch: Databricks permissions must still grant the app principal `SELECT`/`MODIFY` on
+that table and `CAN_RUN` on the continuous-learning job. The current prototype records
+in-app notifications and audit history; it does not send email or Slack notifications.
 
 Locally, also set `DATABRICKS_CONFIG_PROFILE` (default `dev`) and run
 `streamlit run app.py` from this folder.

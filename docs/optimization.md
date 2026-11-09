@@ -156,6 +156,20 @@ Metrics (`gold_scenario_comparison`, long format `scenario, metric, value, unit`
 
 ## 7. Limitations
 
+### Inventory and field-logistics prototype
+
+The first logistics extension uses the forecast as a demand signal and adds synthetic
+work types (`repair`, `inspection`, `maintenance`), a bill of materials, warehouses,
+inventory positions, workforce recommendations and material movement estimates. It
+computes target stock, shortage risk, overstock, replenishment quantities and an
+estimated baseline-vs-optimized cost comparison. Shipment consolidation is represented
+by truckload estimates; it is not a vehicle-routing or purchase-order system.
+
+All logistics outputs are marked `is_synthetic = true`. The forecast does not by itself
+prove that electricity consumption causes work orders or material consumption. Real
+inventory savings require historical work orders, material usage/BOMs, inventory
+snapshots, lead times, warehouse locations, fleet constraints and procurement costs.
+
 - **No road network**: straight-line distance × 1.3 at 60 km/h. Mountains, bridges,
   traffic and closures are ignored; absolute minutes are indicative only.
 - **Synthetic incidents**: the rate model (area, modest demand term, seasonality) is an

@@ -1,6 +1,6 @@
 # EnergyWise AI
 
-**Federated energy demand forecasting and service center optimization** — an academic
+**Federated energy demand forecasting, service-center and inventory logistics optimization** — an academic
 research prototype (Distributed AI) and proof of concept for a utility analytics
 platform, using California as the case study.
 
@@ -9,6 +9,8 @@ platform, using California as the case study.
 >   monthly county electricity demand better than independently trained regional models.
 > - **H2** — Forecast-informed allocation of service centers / crews reduces *simulated*
 >   response times compared with static planning (synthetic operational data only).
+> - **H3** — Forecast-informed work, inventory and shipment planning can reduce *estimated*
+>   shortage, overstock and logistics cost under explicit synthetic assumptions.
 
 ## Status
 
@@ -21,16 +23,19 @@ release.
 |---|---|
 | Data foundation | 33 prepared tables/views; real CEC history for 58 counties, 2008–2024 |
 | Forecasting and federated learning | Model outputs and backtests available; five regional clients, 40 FL rounds |
-| Continuous learning | Historical replay with promotions and rejected candidates; scheduled execution is **PAUSED** |
-| Service-center planning | Synthetic scenarios and recommendations; approximate travel only |
-| App and Genie | Six pages and live Genie verified in the browser after the latest deployment |
-| Dependencies and CI | Versions locked in `uv.lock`; GitHub Actions runs lint, the full suite (134 tests), wheel build, `pip-audit` and gitleaks on every push |
+| Continuous learning | Historical replay includes promotions and rejected candidates; ingestion can record new snapshots, while analysis is approval-gated and the scheduled execution remains **PAUSED** |
+| Service-center planning | Synthetic scenarios and recommendations available; approximate travel only |
+| Inventory and logistics | Synthetic work types, BOM, inventory risk, replenishment and shipment-consolidation prototype |
+| App and Genie | App deployment **SUCCEEDED**, application **RUNNING**; warehouse, Genie and volume resources configured |
+| Dependencies and CI | Versions locked in `uv.lock`; GitHub Actions runs lint, the full suite, wheel build, `pip-audit` and gitleaks on every push |
 | Runtime safeguards | The app validates its configuration before any remote call and bounds query rows and timeouts, Genie waits, question length and chat history ([app/README.md](app/README.md)) |
+| Acceptance checks | Offline tests **142 passed, 1 network deselected**; Ruff, lock validation, wheel build and bundle validation passed |
 
-Production hardening progress is tracked in three steps: dependency/CI contract
-(done), fail-closed bounded app runtime (done and deployed to dev), and an isolated
-production bundle with a runbook (not started). The last step needs a named
-production workspace, identity, owner and budget, so none of those are assumed.
+After user sign-in, the previously deployed pages populated without UI exceptions.
+The county choropleth, historical/replay controls, Bay Area forecasting filter,
+FL tables, continuous-learning history and service-scenario switch worked. Live
+Genie generated SQL over a curated view and returned a nonempty table without
+fallback, proving the exercised app-principal SQL/Genie paths.
 
 One dependency advisory is accepted on purpose: `oauthlib` 3.3.1 (CVE-2026-49265)
 has no compatible fix, because `databricks-sql-connector` 4.6.0 requires
@@ -46,7 +51,7 @@ page content now. Long Plotly titles may clip on small screens. See the
 
 - **Real:** California Energy Commission monthly electricity consumption by county
   (2008-01 → 2024-12, 58 counties, GWh) and official CA county boundaries.
-- **Synthetic:** service centers, crews, incidents — always flagged
+- **Synthetic:** service centers, crews, incidents, work orders, materials, inventory and logistics — always flagged
   `is_synthetic = true`; never presented as real utility data. Travel times are
   straight-line approximations, not road-network routing.
 - **Predicted:** full-history model forecasts for 2025 are not measurements.
@@ -54,18 +59,20 @@ page content now. Long Plotly titles may clip on small screens. See the
   simulation origin and prediction horizon.
 
 Schemas, quirks and licenses: [docs/data_sources.md](docs/data_sources.md).
+The inventory/logistics prototype and its data contracts are documented in
+[docs/logistics.md](docs/logistics.md).
 
 ## Repository layout
 
 ```
-app/                     six-page Databricks App (Streamlit + Plotly)
+app/                     seven-page Databricks App (Streamlit + Plotly)
 src/energywise/
   common/                config, logging, county FIPS reference
   ingestion/             source registry, hashed downloads, CEC + boundary readers
   processing/            silver / gold transforms, validation, pipeline
   visualization/         Plotly county choropleth
   jobs/                  Databricks job entry points
-  forecasting/ federated/ optimization/ simulation/   model and planning logic
+  forecasting/ federated/ optimization/ simulation/   model, inventory and planning logic
 resources/               bundle resources (jobs and app)
 scripts/                 local utilities
 tests/                   pytest suite

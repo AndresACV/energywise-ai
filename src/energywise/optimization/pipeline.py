@@ -43,6 +43,11 @@ from energywise.optimization.evaluation import (
     scenario_metrics,
     simulate_dispatch,
 )
+from energywise.optimization.logistics import (
+    LogisticsConfig,
+    forecast_rows,
+    run_logistics_planning,
+)
 from energywise.optimization.scoring import ScoringWeights, candidate_factors, score_candidates
 from energywise.simulation.synthetic_ops import (
     SyntheticOpsConfig,
@@ -69,6 +74,16 @@ OUTPUT_TABLES: tuple[str, ...] = (
     "gold_candidate_recommendations",
     "gold_scenario_comparison",
     "gold_county_coverage",
+    "sim_work_types",
+    "sim_materials",
+    "sim_bill_of_materials",
+    "sim_fleet",
+    "sim_warehouses",
+    "sim_inventory",
+    "gold_workforce_recommendations",
+    "gold_material_allocations",
+    "gold_inventory_recommendations",
+    "gold_logistics_scenario_comparison",
 )
 
 
@@ -81,6 +96,7 @@ class OptimizationConfig:
     holdout_seed_offset: int = 1000
     severity_weights: tuple[float, float, float] = DEFAULT_SEVERITY_WEIGHTS
     demand_elasticity: float = 0.3  # planner's assumed incident response to demand change
+    logistics: LogisticsConfig = field(default_factory=LogisticsConfig)
 
 
 def resolve_forecasts(
@@ -222,6 +238,15 @@ def run_optimization(
     centers_out = pd.concat([existing, candidates], ignore_index=True)
     centers_out["selected"] = centers_out["center_id"].isin(selected_ids)
 
+    # 6. Inventory and field-logistics recommendations.  These tables intentionally
+    # remain synthetic until work-order, BOM, inventory and fleet data are connected.
+    fc_rows = forecast_rows(gold_consumption, forecasts)
+    locations = county_ref.merge(county_centroids(geojson), on="county_fips", validate="1:1")
+    fc_rows = fc_rows.drop(columns=["county_name", "lat", "lon"], errors="ignore").merge(
+        locations, on="county_fips", how="left", validate="many_to_one"
+    )
+    logistics = run_logistics_planning(proposed_centers, fc_rows, cfg.logistics)
+
     return {
         "sim_service_centers": centers_out,
         "sim_crews": pd.concat(
@@ -234,4 +259,5 @@ def run_optimization(
         "gold_county_coverage": stamp_synthetic(
             pd.concat(coverage, ignore_index=True), "optimization", syn.seed
         ),
+        **logistics,
     }

@@ -3,6 +3,30 @@
 The app is deployed only to the authorized development workspace. Its tables are
 prepared by separate jobs; opening the app does not train models or run ingestion.
 
+The inventory and field-logistics extension is source-controlled on `main` and is kept
+separate from the approval-gated continuous-learning change below. Deploying source
+changes still requires separate authorization.
+
+## Continuous-learning data approval
+
+The ingestion job is configured to run automatically after deployment. Each successful
+CEC snapshot is recorded in `workspace.energywise_dev.data_update_requests` with a
+content-derived version, source hash, quality outcome and ingestion run ID. The
+Continuous Learning page displays this history and an in-app pending-review notice.
+
+Analysis is intentionally not automatic: an administrator approves a pending snapshot,
+then starts the continuous-learning job from the page. The job re-checks the approval,
+marks it `PROCESSING`, records the `analysis_run_id` on the model-promotion rows, and
+finishes as `PROCESSED` or `FAILED`. A quality-error snapshot is `BLOCKED_QUALITY` and
+cannot be approved through the prototype controls.
+
+Before enabling the controls, configure `ENERGYWISE_ADMIN_MODE=true`, a non-secret
+`ENERGYWISE_ADMIN_ACTOR` audit label and `ENERGYWISE_CONTINUOUS_JOB_ID`. The app
+principal needs `SELECT` and `MODIFY` on `data_update_requests` and permission to run
+the continuous-learning job. Those grants are intentionally not applied by this local
+code change. The app currently provides in-app notification/history, not external email
+or Slack delivery, and this is not production-grade identity/RBAC enforcement.
+
 ## Destination and resources
 
 | Item | Configuration |

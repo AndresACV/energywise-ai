@@ -14,9 +14,11 @@ review is disabled/unmanaged by user choice; no production release is claimed.
 | 4 | Federated learning | Five regional clients, 40 rounds; H1 comparison and seed-robustness evidence available. Simulation does not prove isolated clients or formal privacy |
 | 5 | Continuous learning | Historical arrivals, champion/candidate comparisons, promotions and rejections recorded; simulation clock differs from wall clock. Schedule remains **PAUSED** |
 | 6 | Operational optimization | Seeded synthetic centers/incidents, weighted recommendations and scenario comparisons available; straight-line travel approximation, not actual utility operations |
-| 7 | Databricks App | All six deployed pages populated without UI exceptions; map, replay controls, Bay Area filter and service scenario switch exercised. Visual inspection limited to 428 px viewport |
-| 8 | Genie | Configured space and curated views; live user-authenticated query returned SQL and a nonempty table. Deployed Genie generated SQL over the curated consumption view and returned a nonempty table without fallback |
-| 9 | Deployment & validation | Development app deployment **SUCCEEDED**, app **RUNNING**, compute **ACTIVE**, authenticated health HTTP 200. Final source hashes matched deployed snapshot; six-page browser and exercised app-principal SQL/Genie checks passed; all eight local source checkpoints and final independent ordinary verification are complete; native review disabled/unmanaged |
+| 7 | Inventory and field logistics | Synthetic work types, BOM, forecast-informed stock targets, shortage/overstock risk, replenishment, workforce and shipment-consolidation recommendations added; real inventory savings not established |
+| 8 | Databricks App | Seven-page app; existing six pages remain populated without UI exceptions; logistics page is fail-closed until its new Gold tables are produced |
+| 9 | Genie | Configured space and curated views; live user-authenticated query returned SQL and a nonempty table. Deployed Genie generated SQL over the curated consumption view and returned a nonempty table without fallback |
+| 10 | Continuous-learning governance | Automatic ingestion records immutable snapshots; admin approval, analysis status and promotion-to-dataset lineage are implemented locally. External notifications and production RBAC are not implemented |
+| 11 | Deployment & validation | Development app deployment **SUCCEEDED**, app **RUNNING**, compute **ACTIVE**. These new source changes remain local until separately authorized deployment and job execution |
 
 ## Acceptance evidence and next step
 

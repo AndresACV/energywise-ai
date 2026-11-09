@@ -19,6 +19,7 @@ PAGES = (
     "page_federated",
     "page_continuous",
     "page_service_centers",
+    "page_logistics",
     "page_genie",
 )
 

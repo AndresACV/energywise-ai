@@ -5,6 +5,8 @@ resources:
       description: >
         H2: generates SYNTHETIC operations (centers, crews, incidents) and compares static vs
         forecast-informed service-center/crew allocation using federated demand forecasts.
+        Also writes the first SYNTHETIC inventory, materials, workforce and shipment-planning
+        tables for the logistics prototype.
       max_concurrent_runs: 1
       tags:
         project: energywise-ai
@@ -43,6 +45,10 @@ resources:
           default: "1"
         - name: reset
           default: "false"
+        - name: approval_id
+          default: ""
+        - name: require_approval
+          default: "true"
       tasks:
         - task_key: replay_tick
           environment_key: ml
@@ -51,7 +57,9 @@ resources:
             entry_point: energywise-continuous
             parameters:
               ["--catalog", "${var.catalog}", "--schema", "${var.schema}",
-               "--ticks", "{{job.parameters.ticks}}", "--reset", "{{job.parameters.reset}}"]
+               "--ticks", "{{job.parameters.ticks}}", "--reset", "{{job.parameters.reset}}",
+               "--approval-id", "{{job.parameters.approval_id}}",
+               "--require-approval", "{{job.parameters.require_approval}}"]
       environments:
         - environment_key: ml
           spec:

@@ -31,6 +31,22 @@ COMMENTS = {
     "gold_scenario_comparison": "Scenario KPIs (baseline_static, sites_only, forecast_informed) "
     "on the SYNTHETIC holdout incident set; straight-line travel-time approximation.",
     "gold_county_coverage": "Per-county simulated response time and coverage by scenario.",
+    "sim_work_types": "SYNTHETIC work types and labor assumptions for logistics planning.",
+    "sim_materials": "SYNTHETIC material catalog with unit cost, volume and criticality.",
+    "sim_bill_of_materials": "SYNTHETIC bill of materials per work type.",
+    "sim_fleet": "SYNTHETIC fleet catalog with truck capacity and driver availability.",
+    "sim_warehouses": "SYNTHETIC warehouses selected from service-center locations.",
+    "sim_inventory": "SYNTHETIC inventory positions, target stock, shortage and overstock risk.",
+    "gold_workforce_recommendations": "Forecast-informed SYNTHETIC work and crew recommendations.",
+    "gold_material_allocations": (
+        "Forecast-informed SYNTHETIC material allocation and truckload estimates."
+    ),
+    "gold_inventory_recommendations": (
+        "SYNTHETIC replenishment recommendations intended to reduce stockout risk."
+    ),
+    "gold_logistics_scenario_comparison": (
+        "Estimated SYNTHETIC baseline versus optimized inventory/logistics KPIs."
+    ),
 }
 
 

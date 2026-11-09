@@ -95,3 +95,28 @@ SELECT tick, sim_clock, wall_clock_utc, new_months, retrained, candidate_version
        candidate_smape, champion_smape, seasonal_naive_smape, promoted, champion_version_after,
        reason
 FROM ${catalog}.${schema}.gold_model_promotions;
+
+CREATE OR REPLACE VIEW ${catalog}.${schema}.v_inventory_recommendations
+COMMENT 'SYNTHETIC forecast-informed inventory recommendations by warehouse and material. Shows target stock, shortage risk, overstock, replenishment quantity and estimated savings. Not a purchase order or real utility inventory position.'
+AS
+SELECT warehouse_id, material_id, material_name, criticality,
+       forecast_horizon_units, on_hand_units, target_stock_units,
+       shortage_units, overstock_units, recommended_order_units,
+       estimated_inventory_savings, status
+FROM ${catalog}.${schema}.gold_inventory_recommendations;
+
+CREATE OR REPLACE VIEW ${catalog}.${schema}.v_logistics_scenario_comparison
+COMMENT 'SYNTHETIC baseline versus optimized inventory and field-logistics scenario KPIs. Savings, truckloads and service coverage are estimates under prototype assumptions, not actual PG&E results.'
+AS
+SELECT metric, baseline, optimized, estimated_savings, unit
+FROM ${catalog}.${schema}.gold_logistics_scenario_comparison;
+
+CREATE OR REPLACE VIEW ${catalog}.${schema}.v_data_update_history
+COMMENT 'Dataset ingestion and approval history for EnergyWise continuous learning. Shows immutable source snapshot version, quality results, administrator decision and analysis run lineage.'
+AS
+SELECT update_id, dataset_name, dataset_version, source_name, source_sha256,
+       ingestion_run_id, data_through, row_count, quality_passed,
+       quality_error_count, quality_warning_count, detected_at_utc, status,
+       approved_by, approved_at_utc, approval_reason, analysis_run_id,
+       processed_at_utc, failure_reason
+FROM ${catalog}.${schema}.data_update_requests;

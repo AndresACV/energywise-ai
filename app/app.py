@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from lib import charts, genie, overview
+from lib import admin, charts, genie, overview
 from lib.data import county_geojson, settings, try_table
 from lib.settings import ConfigError
 
@@ -383,22 +383,14 @@ def page_continuous() -> None:
         missing("gold_model_promotions", "energywise-continuous-learning")
         return
     promos = promos.sort_values("tick")
-    view = promos[
-        [
-            "tick",
-            "sim_clock",
-            "wall_clock_utc",
-            "new_months",
-            "retrained",
-            "candidate_version",
-            "candidate_smape",
-            "champion_smape",
-            "seasonal_naive_smape",
-            "promoted",
-            "champion_version_after",
-            "reason",
-        ]
+    learning_cols = [
+        "tick", "sim_clock", "wall_clock_utc", "new_months", "retrained",
+        "candidate_version", "candidate_smape", "champion_smape", "seasonal_naive_smape",
+        "promoted", "champion_version_after", "reason",
     ]
+    if "data_update_id" in promos:
+        learning_cols.insert(-1, "data_update_id")
+    view = promos[learning_cols]
     k1, k2, k3 = st.columns(3)
     k1.metric("Simulation clock", f"{pd.Timestamp(promos.sim_clock.max()):%b %Y}")
     k2.metric(
@@ -460,6 +452,76 @@ def page_continuous() -> None:
             ),
             width="stretch",
         )
+
+    st.divider()
+    st.subheader("Data update administration")
+    note(
+        "Ingestion can run automatically, but model analysis waits for an administrator "
+        "approval. This history identifies the exact dataset snapshot used by each analysis."
+    )
+    updates = admin.update_history()
+    if updates is None or updates.empty:
+        st.info("No ingestion update history is available yet.")
+        return
+    pending = updates[updates.status == "PENDING_REVIEW"]
+    if not pending.empty:
+        st.warning(f"{len(pending)} dataset update(s) are waiting for administrator review.")
+    history_cols = [
+        "update_id",
+        "dataset_version",
+        "data_through",
+        "row_count",
+        "quality_passed",
+        "status",
+        "detected_at_utc",
+        "approved_by",
+        "approval_reason",
+        "analysis_run_id",
+    ]
+    st.dataframe(
+        updates[[c for c in history_cols if c in updates.columns]],
+        hide_index=True,
+        width="stretch",
+        height=260,
+    )
+    if not settings().admin_mode:
+        st.info(
+            "Admin actions are disabled. Set ENERGYWISE_ADMIN_MODE=true and configure the "
+            "workspace job permissions to enable approval controls."
+        )
+        return
+    if not pending.empty:
+        selected = st.selectbox("Dataset update to review", pending.update_id.tolist())
+        row = pending.set_index("update_id").loc[selected]
+        st.caption(
+            f"Dataset version {row.dataset_version} · data through "
+            f"{pd.Timestamp(row.data_through):%Y-%m-%d} · {int(row.row_count):,} rows · "
+            f"{int(row.quality_warning_count)} warning(s)"
+        )
+        reason = st.text_area("Approval/rejection reason", max_chars=1000)
+        approve, reject = st.columns(2)
+        if approve.button("Approve dataset", type="primary", width="stretch"):
+            admin.decide_update(settings(), selected, "APPROVED", reason)
+            st.success("Dataset approved. It is ready for the continuous-learning analysis.")
+            st.rerun()
+        if reject.button("Reject dataset", width="stretch"):
+            admin.decide_update(settings(), selected, "REJECTED", reason)
+            st.warning("Dataset rejected and recorded in the audit history.")
+            st.rerun()
+
+    approved = updates[
+        (updates.status == "APPROVED")
+        & updates.analysis_run_id.fillna("").eq("")
+    ]
+    if not approved.empty:
+        st.subheader("Approved analyses")
+        selected = st.selectbox("Approved dataset to process", approved.update_id.tolist())
+        if settings().continuous_job_id:
+            if st.button("Run approved analysis", width="stretch"):
+                result = admin.run_approved_analysis(settings(), selected)
+                st.success(f"Analysis job started (run {result.run_id}).")
+        else:
+            st.info("Configure ENERGYWISE_CONTINUOUS_JOB_ID to enable the run button.")
 
 
 # --------------------------------------------------------------------------------------
@@ -572,6 +634,117 @@ def page_service_centers() -> None:
 
 
 # --------------------------------------------------------------------------------------
+def page_logistics() -> None:
+    st.title("Materials & logistics")
+    note(
+        "Forecast-informed prototype for work demand, material replenishment and field logistics. "
+        "Inventory, work types, warehouses and fleet movements are synthetic until operational "
+        "data is connected. Savings are estimates, not approved purchase or dispatch orders.",
+        "synthetic",
+    )
+    comparison = try_table("gold_logistics_scenario_comparison")
+    inventory = try_table("gold_inventory_recommendations")
+    workforce = try_table("gold_workforce_recommendations")
+    allocations = try_table("gold_material_allocations")
+    fleet = try_table("sim_fleet")
+    if comparison is None or inventory is None:
+        missing("gold_logistics_scenario_comparison", "energywise-optimize-service-centers")
+        return
+
+    metrics = comparison.set_index("metric")
+
+    def value(metric: str, column: str) -> float:
+        return float(metrics.loc[metric, column]) if metric in metrics.index else 0.0
+
+    k = st.columns(5)
+    k[0].metric("Estimated savings", f"${value('total_cost', 'estimated_savings'):,.0f}")
+    k[1].metric("Shortage risk", f"{value('shortage_units', 'baseline'):,.0f} units")
+    k[2].metric("Overstock", f"{value('overstock_units', 'baseline'):,.0f} units")
+    k[3].metric(
+        "Material coverage",
+        f"{value('on_time_material_coverage_pct', 'optimized'):.1f}%",
+    )
+    k[4].metric(
+        "Truckloads",
+        f"{value('truckloads', 'optimized'):,.0f}",
+        f"{value('truckloads', 'optimized') - value('truckloads', 'baseline'):+,.0f}",
+        delta_color="inverse",
+    )
+
+    st.subheader("Baseline vs. forecast-informed plan")
+    display = comparison[
+        ["metric", "baseline", "optimized", "estimated_savings", "unit"]
+    ].copy()
+    st.dataframe(display.round(2), hide_index=True, width="stretch")
+
+    st.subheader("Inventory recommendations")
+    status = st.multiselect(
+        "Inventory status",
+        sorted(inventory.status.dropna().unique()),
+        default=sorted(inventory.status.dropna().unique()),
+    )
+    inv = inventory[inventory.status.isin(status)].copy()
+    inv = inv.sort_values(["status", "estimated_inventory_savings"], ascending=[True, False])
+    inv_cols = [
+        "warehouse_id",
+        "material_id",
+        "material_name",
+        "criticality",
+        "forecast_horizon_units",
+        "on_hand_units",
+        "target_stock_units",
+        "shortage_units",
+        "overstock_units",
+        "recommended_order_units",
+        "estimated_inventory_savings",
+        "status",
+    ]
+    st.dataframe(inv[inv_cols].round(2), hide_index=True, width="stretch", height=360)
+
+    left, right = st.columns(2)
+    with left:
+        st.subheader("Recommended workforce by location")
+        if workforce is not None and not workforce.empty:
+            wf = workforce.sort_values(
+                ["period_month", "recommended_crews_per_day"], ascending=[False, False]
+            ).head(40)
+            st.dataframe(
+                wf[
+                    [
+                        "county_name",
+                        "period_month",
+                        "expected_jobs",
+                        "crew_hours",
+                        "recommended_crews_per_day",
+                        "recommended_trucks_per_day",
+                    ]
+                ].round(2),
+                hide_index=True,
+                width="stretch",
+                height=320,
+            )
+        else:
+            st.info("Workforce recommendations are not available yet.")
+    with right:
+        st.subheader("Material movement")
+        if fleet is not None and not fleet.empty:
+            trucks = int((fleet.asset_type == "truck").sum())
+            drivers = int((fleet.asset_type == "driver").sum())
+            st.caption(f"Synthetic fleet available: {trucks} trucks / {drivers} drivers")
+        if allocations is not None and not allocations.empty:
+            movement = (
+                allocations.groupby("material_name", as_index=False)[
+                    ["forecast_units", "baseline_transport_cost", "optimized_transport_cost"]
+                ]
+                .sum()
+                .sort_values("forecast_units", ascending=False)
+            )
+            st.dataframe(movement.round(2), hide_index=True, width="stretch", height=320)
+        else:
+            st.info("Material allocation recommendations are not available yet.")
+
+
+# --------------------------------------------------------------------------------------
 def page_genie() -> None:
     st.title("Genie assistant")
     note(
@@ -651,12 +824,14 @@ PAGES = [
     st.Page(
         page_service_centers, title="Service center planning", icon=":material/home_repair_service:"
     ),
+    st.Page(page_logistics, title="Materials & logistics", icon=":material/local_shipping:"),
     st.Page(page_genie, title="Genie assistant", icon=":material/forum:"),
 ]
 with st.sidebar:
     st.markdown("### ⚡ EnergyWise AI")
     st.caption(
-        "Federated demand forecasting and service-center planning for California. "
+        "Federated demand forecasting, service-center planning and inventory logistics "
+        "for California. "
         "Research prototype."
     )
 st.navigation(PAGES).run()

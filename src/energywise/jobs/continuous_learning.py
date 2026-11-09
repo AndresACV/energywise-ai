@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import uuid
 from datetime import UTC, datetime
 
 import pandas as pd
@@ -28,6 +29,7 @@ from energywise.forecasting.experiment import ExperimentConfig, run_experiment
 from energywise.forecasting.features import build_feature_frame, feature_matrix, to_gwh
 from energywise.forecasting.metrics import smape
 from energywise.forecasting.recursive import recursive_forecast
+from energywise.jobs.data_governance import DATA_UPDATES
 from energywise.jobs.spark_io import read_table, spark, to_spark_safe, write_table
 from energywise.simulation.replay import (
     ReplayConfig,
@@ -58,6 +60,7 @@ PROMOTION_DTYPES: dict[str, str] = {
     "champion_smape": "float64", "seasonal_naive_smape": "float64",
     "eval_window_start": "datetime64[ns]", "eval_window_end": "datetime64[ns]",
     "fl_rounds": "Int64",
+    "data_update_id": "object",
 }  # fmt: skip
 
 
@@ -99,6 +102,46 @@ def _merge_arrivals(settings: Settings, arrivals: pd.DataFrame) -> None:  # prag
     )
 
 
+def _approval_row(settings: Settings, approval_id: str) -> pd.Series:  # pragma: no cover
+    if not spark().catalog.tableExists(settings.table(DATA_UPDATES)):
+        raise RuntimeError(
+            f"{settings.table(DATA_UPDATES)} does not exist; run ingestion before analysis"
+        )
+    updates = read_table(settings, DATA_UPDATES)
+    match = updates[updates["update_id"] == approval_id]
+    if match.empty:
+        raise RuntimeError(f"dataset update {approval_id!r} was not found")
+    row = match.sort_values("detected_at_utc").iloc[-1]
+    if str(row["status"]) != "APPROVED":
+        raise RuntimeError(
+            f"dataset update {approval_id!r} is {row['status']}, expected APPROVED"
+        )
+    return row
+
+
+def _set_approval_status(
+    settings: Settings,
+    approval_id: str,
+    status: str,
+    analysis_run_id: str,
+    failure_reason: str = "",
+) -> None:  # pragma: no cover
+    allowed = {"PROCESSING", "PROCESSED", "FAILED"}
+    if status not in allowed:
+        raise ValueError(f"unsupported analysis status: {status}")
+    safe_id = approval_id.replace("'", "''")
+    safe_run = analysis_run_id.replace("'", "''")
+    safe_reason = failure_reason.replace("'", "''")
+    timestamp = _now().strftime("%Y-%m-%d %H:%M:%S")
+    processed = f", processed_at_utc = TIMESTAMP '{timestamp}'" if status != "PROCESSING" else ""
+    spark().sql(
+        f"""UPDATE {settings.table(DATA_UPDATES)}
+            SET status = '{status}', analysis_run_id = '{safe_run}',
+                failure_reason = '{safe_reason}'{processed}
+            WHERE update_id = '{safe_id}'"""
+    )
+
+
 def _champion(client, name: str):  # pragma: no cover
     try:
         return client.get_model_version_by_alias(name, ALIAS)
@@ -126,7 +169,8 @@ def _window_smape(model, levels: pd.Series, stream: pd.DataFrame, split) -> floa
 
 
 def run_tick(
-    settings: Settings, cfg: ReplayConfig, fl: FederatedConfig, reset: bool
+    settings: Settings, cfg: ReplayConfig, fl: FederatedConfig, reset: bool,
+    data_update_id: str | None = None,
 ) -> bool:  # pragma: no cover
     """Execute one tick. Returns False when the replay has consumed all history."""
     import mlflow
@@ -175,6 +219,7 @@ def run_tick(
     decision_row: dict[str, object] = {
         "tick": tick, "sim_clock": clock, "wall_clock_utc": _now(), "new_months": n_new,
         "champion_version_before": int(champ.version) if champ else None,
+        "data_update_id": data_update_id,
     }  # fmt: skip
     retrain = n_new >= cfg.retrain_min_new_months
 
@@ -275,6 +320,8 @@ def main() -> None:  # pragma: no cover
     p.add_argument("--min-improvement-pct", type=float, default=0.0)
     p.add_argument("--fl-rounds", type=int, default=30)
     p.add_argument("--fl-local-epochs", type=int, default=5)
+    p.add_argument("--approval-id", default="")
+    p.add_argument("--require-approval", default="false")
     a = p.parse_args()
     overrides = {k: v for k, v in {"catalog": a.catalog, "schema": a.schema}.items() if v}
     settings = load_settings(**overrides)
@@ -282,10 +329,27 @@ def main() -> None:  # pragma: no cover
                        a.min_improvement_pct)  # fmt: skip
     fl = FederatedConfig(num_rounds=a.fl_rounds, local_epochs=a.fl_local_epochs)
     log.info("Replay config: %s", json.dumps(cfg.__dict__))
-    for i in range(a.ticks):
-        reset = a.reset.strip().lower() in ("1", "true", "yes")
-        if not run_tick(settings, cfg, fl, reset=reset and i == 0):
-            break
+    require_approval = a.require_approval.strip().lower() in ("1", "true", "yes")
+    approval_id = a.approval_id.strip() or None
+    analysis_run_id = f"analysis_{uuid.uuid4().hex}"
+    if require_approval:
+        if not approval_id:
+            raise RuntimeError("--approval-id is required when --require-approval is enabled")
+        _approval_row(settings, approval_id)
+        _set_approval_status(settings, approval_id, "PROCESSING", analysis_run_id)
+    try:
+        for i in range(a.ticks):
+            reset = a.reset.strip().lower() in ("1", "true", "yes")
+            if not run_tick(
+                settings, cfg, fl, reset=reset and i == 0, data_update_id=approval_id
+            ):
+                break
+        if require_approval:
+            _set_approval_status(settings, approval_id, "PROCESSED", analysis_run_id)
+    except Exception as exc:
+        if require_approval:
+            _set_approval_status(settings, approval_id, "FAILED", analysis_run_id, str(exc))
+        raise
 
 
 if __name__ == "__main__":  # pragma: no cover

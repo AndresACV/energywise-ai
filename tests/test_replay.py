@@ -72,3 +72,4 @@ def test_promotion_frame_types_first_tick_without_champion():
     assert df["champion_version_before"].isna().all()
     assert df["champion_smape"].dtype == "float64"
     assert df["candidate_version"].iloc[0] == 1
+    assert df["data_update_id"].isna().all()

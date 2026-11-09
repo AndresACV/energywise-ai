@@ -5,8 +5,13 @@ resources:
       description: >
         Downloads real CEC monthly county electricity data and official CA county
         boundaries, then builds Bronze/Silver/Gold Delta tables in Unity Catalog.
-        Serverless; processes ~80k rows. No schedule (manual trigger only for now).
+        Serverless; processes ~80k rows. Runs automatically to detect new source snapshots;
+        model analysis still requires administrator approval.
       max_concurrent_runs: 1
+      schedule:
+        quartz_cron_expression: "0 0 5 ? * MON"
+        timezone_id: UTC
+        pause_status: UNPAUSED
       tags:
         project: energywise-ai
         layer: medallion

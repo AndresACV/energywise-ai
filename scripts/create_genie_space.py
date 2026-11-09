@@ -21,8 +21,11 @@ VIEWS = (
     "v_county_consumption_annual",
     "v_county_consumption_monthly",
     "v_county_service_coverage",
+    "v_data_update_history",
     "v_forecast_summary",
     "v_h1_federated_vs_local",
+    "v_inventory_recommendations",
+    "v_logistics_scenario_comparison",
     "v_model_accuracy_test",
     "v_scenario_comparison",
 )
@@ -37,10 +40,14 @@ INSTRUCTIONS = (
     "- Forecasts (v_forecast_summary) are MODEL PREDICTIONS from a federated "
     '(Flower FedAvg) neural network, not measurements. Say "forecast" or '
     '"predicted" when using them.\n'
-    "- Service centers, crews, incidents and response times (v_scenario_comparison,"
-    " v_county_service_coverage, v_candidate_sites) are SYNTHETIC simulation "
+    "- Service centers, crews, incidents, inventory, materials and response times "
+    "(v_scenario_comparison, v_county_service_coverage, v_candidate_sites, "
+    "v_inventory_recommendations, v_logistics_scenario_comparison) are SYNTHETIC simulation "
     "outputs. Always state that they are simulated and never present them as real "
-    "utility (e.g. PG&E) data. Travel times are straight-line approximations.\n"
+    "utility (e.g. PG&E) data. Travel times are straight-line approximations. "
+    "Inventory savings are estimates, not approved purchase orders.\n"
+    "- v_data_update_history is the audit trail for source snapshots and administrator "
+    "approval. Never claim a model used a dataset unless the audit record identifies it.\n"
     "- Do not claim that electricity consumption predicts equipment failures.\n"
     "\n"
     "TERMS:\n"
@@ -64,6 +71,9 @@ SAMPLE_QUESTIONS = (
     "How does the federated model compare with independently trained regional models?",
     "Which simulated service center configuration provides better coverage?",
     "What is the estimated improvement in response time under the proposed scenario?",
+    "Which materials have shortage risk and what replenishment is recommended?",
+    "What estimated savings does the optimized logistics scenario provide?",
+    "Which dataset update is waiting for administrator approval?",
 )
 
 
@@ -98,7 +108,8 @@ def main() -> None:
     payload = serialized_space(catalog, schema)
     description = (
         "Ask about real CEC county electricity consumption, federated-model demand forecasts, "
-        "forecast accuracy (H1) and simulated service-center coverage (H2, synthetic data)."
+        "forecast accuracy (H1), simulated service-center coverage (H2) and synthetic "
+        "inventory/logistics recommendations."
     )
     existing = next((s for s in (w.genie.list_spaces().spaces or []) if s.title == TITLE), None)
     if existing:

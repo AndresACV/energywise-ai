@@ -3,8 +3,8 @@ resources:
     energywise_app:
       name: energywise-ai
       description: >
-        EnergyWise AI dashboard: California county demand map, forecasts, federated learning
-        results, continuous learning, synthetic service-center planning and a Genie assistant.
+        EnergyWise AI dashboard: California county demand map, forecasts, federated learning,
+        continuous learning, synthetic service-center and inventory logistics planning, and Genie.
       source_code_path: ../app
       config:
         command: ["streamlit", "run", "app.py"]
@@ -17,6 +17,12 @@ resources:
             value: ${var.catalog}
           - name: ENERGYWISE_SCHEMA
             value: ${var.schema}
+          - name: ENERGYWISE_ADMIN_MODE
+            value: ${var.admin_mode}
+          - name: ENERGYWISE_ADMIN_ACTOR
+            value: ${var.admin_actor}
+          - name: ENERGYWISE_CONTINUOUS_JOB_ID
+            value: ${var.continuous_job_id}
       resources:
         - name: sql-warehouse
           description: Serverless SQL warehouse used to read Gold tables
