@@ -1,9 +1,18 @@
 # EnergyWise App
 
 Databricks App (Streamlit + Plotly) that reads prepared Gold tables and stored
-predictions only — no training runs in the app. Seven pages: overview map, demand
-forecasting, federated learning, continuous learning, service-center planning,
-materials and logistics, and a Genie assistant.
+predictions only — no training runs in the app. Eight pages: overview map,
+understanding forecasts, demand forecasting, federated learning, continuous learning,
+service-center planning, materials and logistics, and a Genie assistant.
+
+## Understanding forecasts
+
+Open **Understanding forecasts** in the sidebar for county/month GWh scope,
+actual-versus-predicted semantics, modeled inputs, baselines and evaluation limits.
+It explains historical replay separately from live learning and gives operational
+planning examples with synthetic-data caveats. This is methodology guidance, not
+causal or per-prediction feature attribution. The page needs no warehouse queries;
+the app's normal configuration validation still applies.
 
 ## Runtime configuration
 
