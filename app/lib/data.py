@@ -113,3 +113,11 @@ def county_geojson() -> dict:
     path = f"/Volumes/{cfg.catalog}/{cfg.schema}/raw/ca_county_boundaries.geojson"
     resp = WorkspaceClient(config=_config()).files.download(path)
     return json.loads(resp.contents.read())
+
+
+def latest_live_acknowledgement() -> pd.DataFrame:
+    """Bounded legacy-compatible read; never reference newly added metric columns."""
+    return query(
+        f"SELECT * FROM {fq('live_evaluation_successes')} "
+        "ORDER BY completed_at_utc DESC LIMIT 1"
+    )

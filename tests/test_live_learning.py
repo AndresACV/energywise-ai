@@ -54,7 +54,7 @@ def audit(monkeypatch):
         state.configs.append((snapshot, plan, lineage))
         if state.fail:
             raise RuntimeError("evaluation failed")
-        return "audit-1"
+        return live.LiveAuditResult("audit-1", 1.0, 2.0, 3.0, 4.0, 58 * len(plan.test_months))
 
     state.evaluator = Mock(side_effect=evaluate)
     monkeypatch.setattr(live, "evaluate_and_log", state.evaluator)
@@ -67,6 +67,7 @@ def test_bootstrap_without_fit_then_duplicate_corrected_and_older_noop(ledger, a
     assert not audit.configs
     assert ledger[0]["watermark"] == pd.Timestamp("2023-04-01")
     assert ledger[0]["mlflow_run_id"] == ""
+    assert "candidate_mae_gwh" not in ledger[0]
     for snapshot in (gold(), gold().assign(total_gwh=999.0), gold(39)):
         assert invoke(snapshot) == "unchanged"
     assert len(ledger) == 1
@@ -85,6 +86,9 @@ def test_forward_snapshot_acknowledges_only_completed_audit(ledger, audit):
     assert lineage["update_id"] == "update-1"
     assert len(lineage["gold_sha256"]) == 64
     assert ledger[-1]["mlflow_run_id"] == "audit-1"
+    assert ledger[-1]["candidate_mae_gwh"] == 1.0
+    assert ledger[-1]["reference_smape_pct"] == 4.0
+    assert ledger[-1]["n_obs"] == 116
     assert ledger[-1]["watermark"] == pd.Timestamp("2023-06-01")
     assert invoke(gold(42)) == "unchanged"
     audit.evaluator.assert_called_once()
@@ -281,3 +285,32 @@ def test_ingestion_validation_and_live_failures_propagate(ingestion, monkeypatch
     with pytest.raises(ValueError, match="invalid Gold"):
         ingestion.ingest.run(load_settings(), evaluate_live=True)
     ingestion.evaluator.assert_not_called()
+
+
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -1.0])
+def test_invalid_summary_preserves_prior_and_can_retry(ledger, audit, bad):
+    invoke(gold())
+    audit.evaluator.side_effect = None
+    audit.evaluator.return_value = live.LiveAuditResult("audit-1", bad, 2, 3, 4, 58)
+    with pytest.raises(ValueError):
+        invoke(gold(41))
+    assert len(ledger) == 1
+    assert ledger[0]["watermark"] == pd.Timestamp("2023-04-01")
+    audit.evaluator.return_value = live.LiveAuditResult("audit-2", 1, 2, 3, 4, 58)
+    assert invoke(gold(41)) == "evaluated"
+
+
+def test_acknowledgement_append_reuses_delta_schema_merge(monkeypatch):
+    from energywise.jobs import spark_io
+
+    session = MagicMock()
+    writer = session.createDataFrame.return_value.write.format.return_value.mode.return_value
+    monkeypatch.setattr(spark_io, "spark", lambda: session)
+    row = {"watermark": pd.Timestamp("2023-05-01"),
+           **live.LiveAuditResult("audit-1", 1, 2, 3, 4, 58).ledger_fields(58)}
+    live._append_success(load_settings(), row)
+    writer.option.assert_called_once_with("mergeSchema", "true")
+    session.sql.assert_not_called()
+    actual = session.createDataFrame.call_args.args[0]
+    assert all(pd.api.types.is_numeric_dtype(actual[name])
+               for name in ["candidate_mae_gwh", "reference_mae_gwh", "n_obs"])

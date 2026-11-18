@@ -48,3 +48,27 @@ in-app notifications and audit history; it does not send email or Slack notifica
 
 Locally, also set `DATABRICKS_CONFIG_PROFILE` (default `dev`) and run
 `streamlit run app.py` from this folder.
+
+## New-data audit results
+
+Continuous learning shows **New data** before the independent historical replay.
+It reads only the latest `live_evaluation_successes` acknowledgement, ordered by
+`completed_at_utc`, with `LIMIT 1` and the existing timeout/row cap. The app does
+not query MLflow, train, backfill, promote or change the served champion.
+
+For rollout, deploy the updated ingestion wheel and app separately under explicit
+authorization. An administrator must grant the app service principal `USE CATALOG`
+on the configured catalog, `USE SCHEMA` on the configured schema, and `SELECT` on
+`<catalog>.<schema>.live_evaluation_successes` (plus existing warehouse access).
+No permissions are granted by this code. A missing table or denied read shows an
+unavailable state without blocking replay or exposing raw errors.
+
+The first accepted snapshot bootstraps only a cutoff, with no scores or null-only
+metric columns. The next successful eligible audit appends flat numeric MAE,
+sMAPE and sample-count columns using the existing Delta `mergeSchema` append;
+older rows remain unchanged. Legacy rows show no reconstructed scores. Metrics
+come from the exact paired test rows logged in the finished MLflow run, and share
+the displayed window and sample count. Lower error is better; the seasonal
+reference repeats the same month last year. Failed attempts are not acknowledgements:
+this is the last recorded success, not live job health. Ledger-write failures stay
+retryable and may result in another audit run. Cached reads may lag by 15 minutes.

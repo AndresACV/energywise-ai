@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from lib import admin, charts, genie, overview
+from lib import admin, charts, genie, live_learning, overview
 from lib.data import county_geojson, settings, try_table
 from lib.settings import ConfigError
 
@@ -438,6 +438,8 @@ def page_federated() -> None:
 # --------------------------------------------------------------------------------------
 def page_continuous() -> None:
     st.title("Continuous learning")
+    live_learning.render()
+    st.subheader("Historical replay")
     note(
         "Historical replay: each tick releases the next 3 months of real CEC data "
         "(<b>simulation clock</b>), ingests them into Delta, retrains a federated candidate, and "

@@ -7,6 +7,8 @@ serving. Callers authorize eligibility and acknowledge only successful completio
 from __future__ import annotations
 
 import hashlib
+from dataclasses import asdict, dataclass
+from math import isfinite
 
 import numpy as np
 import pandas as pd
@@ -16,6 +18,30 @@ from energywise.forecasting.metrics import metric_row
 
 POLICY_VERSION = "complete-58-rolling-one-step-v1"
 TRANSFORM_VERSION = "cec-medallion-features-v1"
+
+
+@dataclass(frozen=True)
+class LiveAuditResult:
+    """Paired test scores from one finished MLflow run, never a promotion."""
+
+    mlflow_run_id: str
+    candidate_mae_gwh: float
+    reference_mae_gwh: float
+    candidate_smape_pct: float
+    reference_smape_pct: float
+    n_obs: int
+
+    def ledger_fields(self, expected_n: int) -> dict:
+        fields = asdict(self)
+        scores = [fields[name] for name in fields if name not in {"mlflow_run_id", "n_obs"}]
+        if (
+            not isinstance(self.mlflow_run_id, str) or not self.mlflow_run_id.strip()
+            or isinstance(self.n_obs, bool) or self.n_obs != expected_n or expected_n <= 0
+            or any(isinstance(v, bool) or not isfinite(v) or v < 0 for v in scores)
+            or self.candidate_smape_pct > 200 or self.reference_smape_pct > 200
+        ):
+            raise ValueError("Invalid paired live audit summary")
+        return fields
 
 
 def gold_digest(gold: pd.DataFrame) -> str:
@@ -73,10 +99,15 @@ def _test_metrics(predictions: pd.DataFrame, gold: pd.DataFrame, plan: LiveEvalu
         rows.append(
             {"model": name, **metric_row(expected.to_numpy(), part.predicted_gwh.to_numpy())}
         )
-    return pd.DataFrame(rows)
+    metrics = pd.DataFrame(rows)
+    if not np.isfinite(metrics.drop(columns="model").to_numpy()).all():
+        raise ValueError("Non-finite live metrics")
+    return metrics
 
 
-def evaluate_and_log(gold: pd.DataFrame, plan: LiveEvaluationPlan, lineage: dict) -> str:
+def evaluate_and_log(
+    gold: pd.DataFrame, plan: LiveEvaluationPlan, lineage: dict
+) -> LiveAuditResult:
     # Lazy imports preserve ingestion's default lightweight, non-ML execution path.
     import mlflow
 
@@ -124,5 +155,12 @@ def evaluate_and_log(gold: pd.DataFrame, plan: LiveEvaluationPlan, lineage: dict
         )
         # Artifact only; deliberately omit registered_model_name and all serving APIs.
         log_torch_model(result.models["federated"], result.x_example, name="candidate")
-        run_id = str(run.info.run_id)
-    return run_id
+        paired = metrics.set_index("model")
+        candidate, reference = paired.loc["federated"], paired.loc["seasonal_naive"]
+        summary = LiveAuditResult(
+            str(run.info.run_id), float(candidate.mae_gwh), float(reference.mae_gwh),
+            float(candidate.smape_pct), float(reference.smape_pct), int(candidate.n_obs),
+        )
+        summary.ledger_fields(len(gold[gold.period_month.isin(plan.test_months)]))
+    # Exiting the tracking context must succeed before acknowledging any result.
+    return summary

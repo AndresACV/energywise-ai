@@ -15,7 +15,7 @@ from energywise.common.config import Settings
 from energywise.common.logging import get_logger
 from energywise.forecasting.live_policy import plan_live_evaluation
 from energywise.jobs.data_governance import dataset_version
-from energywise.jobs.live_audit import build_lineage, evaluate_and_log
+from energywise.jobs.live_audit import LiveAuditResult, build_lineage, evaluate_and_log
 from energywise.jobs.spark_io import read_table, spark, write_table
 
 log = get_logger(__name__)
@@ -67,17 +67,22 @@ def run_live_evaluation(
         ingestion_run_id=ingestion_run_id,
         version=version,
     )
-    mlflow_run_id = ""
+    audit_fields = {"mlflow_run_id": ""}
     try:
         if plan.status == "eligible":
-            mlflow_run_id = evaluate_and_log(gold, plan, lineage)
+            summary = evaluate_and_log(gold, plan, lineage)
+            if not isinstance(summary, LiveAuditResult):
+                raise ValueError("Live evaluator must return a paired audit summary")
+            audit_fields = summary.ledger_fields(
+                len(gold[gold.period_month.isin(plan.test_months)])
+            )
         _append_success(
             settings,
             {
                 **lineage,
                 "watermark": plan.next_watermark,
                 "status": plan.status,
-                "mlflow_run_id": mlflow_run_id,
+                **audit_fields,
                 "completed_at_utc": pd.Timestamp(datetime.now(UTC)).tz_localize(None),
             },
         )

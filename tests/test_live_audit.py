@@ -54,6 +54,8 @@ def audit(monkeypatch):
             state.closed.append("FAILED")
             raise
         else:
+            if state.fail == "close":
+                raise RuntimeError("tracking close failed")
             state.closed.append("FINISHED")
 
     mlflow.start_run.side_effect = start_run
@@ -97,7 +99,11 @@ def audit(monkeypatch):
 
 
 def test_forward_shared_holdout_logs_audit_model_normalization_and_lineage(audit):
-    assert invoke(gold(42)) == "audit-1"
+    summary = invoke(gold(42))
+    assert summary.mlflow_run_id == "audit-1"
+    assert summary.n_obs == 116
+    assert summary.candidate_mae_gwh == 1
+    assert summary.reference_mae_gwh == 2
     cfg = audit.configs[0]
     assert cfg.learned_models == ("federated",)
     assert cfg.forecast_horizon == 0
@@ -109,7 +115,8 @@ def test_forward_shared_holdout_logs_audit_model_normalization_and_lineage(audit
     assert metrics["test_n_obs_federated"] == 116
     assert metrics["test_n_obs_seasonal_naive"] == 116
     assert metrics["test_mae_gwh_federated"] == 1
-    assert metrics["test_smape_pct_federated"] > 0
+    assert summary.candidate_smape_pct == metrics["test_smape_pct_federated"]
+    assert summary.reference_smape_pct == metrics["test_smape_pct_seasonal_naive"]
     artifacts = {c.args[1]: c.args[0] for c in audit.mlflow.log_dict.call_args_list}
     assert len(artifacts["normalization.json"]["county_levels"]) == 58
     lineage = artifacts["lineage.json"]
@@ -135,7 +142,7 @@ def test_failed_audit_is_visible_and_retry_succeeds(audit, kind):
     assert audit.closed == ["FAILED"]
     audit.fail = None
     audit.mlflow.log_dict.side_effect = None
-    assert invoke(gold(41)) == "audit-1"
+    assert invoke(gold(41)).mlflow_run_id == "audit-1"
     assert audit.closed[-1] == "FINISHED"
 
 
@@ -145,7 +152,7 @@ def test_model_artifact_failure_does_not_acknowledge_and_retries(audit):
         invoke(gold(41))
     assert audit.closed == ["FAILED"]
     audit.tracking.log_torch_model.side_effect = None
-    assert invoke(gold(41)) == "audit-1"
+    assert invoke(gold(41)).mlflow_run_id == "audit-1"
 
 
 def test_digest_is_row_order_independent_and_content_sensitive():
@@ -156,3 +163,23 @@ def test_digest_is_row_order_independent_and_content_sensitive():
     assert audit_module.gold_digest(snapshot) != audit_module.gold_digest(
         snapshot.assign(total_gwh=999.0)
     )
+
+
+def test_tracking_close_failure_never_returns_a_success(audit):
+    audit.fail = "close"
+    with pytest.raises(RuntimeError, match="tracking close failed"):
+        invoke(gold(41))
+    assert not audit.closed
+
+
+def test_nonfinite_derived_metrics_fail_before_logging(audit, monkeypatch):
+    original = audit_module.metric_row
+
+    def invalid(actual, predicted):
+        return {**original(actual, predicted), "mae_gwh": float("nan")}
+
+    monkeypatch.setattr(audit_module, "metric_row", invalid)
+    with pytest.raises(ValueError, match="Non-finite live metrics"):
+        invoke(gold(41))
+    assert audit.closed == ["FAILED"]
+    audit.mlflow.log_metric.assert_not_called()
