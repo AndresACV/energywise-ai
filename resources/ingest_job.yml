@@ -6,7 +6,8 @@ resources:
         Downloads real CEC monthly county electricity data and official CA county
         boundaries, then builds Bronze/Silver/Gold Delta tables in Unity Catalog.
         Serverless; processes ~80k rows. Runs automatically to detect new source snapshots;
-        model analysis still requires administrator approval.
+        new complete months trigger audit-only candidate evaluation (no serving promotion).
+        Replay analysis remains administrator-approved.
       max_concurrent_runs: 1
       schedule:
         quartz_cron_expression: "0 0 5 ? * MON"
@@ -26,9 +27,16 @@ resources:
               - ${var.catalog}
               - --schema
               - ${var.schema}
+              - --evaluate-live
       environments:
         - environment_key: default
           spec:
             environment_version: "3"
             dependencies:
               - ../dist/*.whl
+              - --extra-index-url https://download.pytorch.org/whl/cpu
+              - torch==2.6.0+cpu
+              # Install the simulation backend explicitly to match the uv safety override.
+              - flwr==1.40.0
+              - 'ray>=2.56.0,<2.57'
+              - mlflow>=3.0

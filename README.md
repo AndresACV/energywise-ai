@@ -23,7 +23,7 @@ release.
 |---|---|
 | Data foundation | 33 prepared tables/views; real CEC history for 58 counties, 2008–2024 |
 | Forecasting and federated learning | Model outputs and backtests available; five regional clients, 40 FL rounds |
-| Continuous learning | Historical replay includes promotions and rejected candidates; ingestion can record new snapshots, while analysis is approval-gated and the scheduled execution remains **PAUSED** |
+| Continuous learning | Historical replay remains approval-gated and **PAUSED**. The local ingestion bundle now enables audit-only live evaluation; deployment/runtime are not verified for this change. |
 | Service-center planning | Synthetic scenarios and recommendations available; approximate travel only |
 | Inventory and logistics | Synthetic work types, BOM, inventory risk, replenishment and shipment-consolidation prototype |
 | App and Genie | App deployment **SUCCEEDED**, application **RUNNING**; warehouse, Genie and volume resources configured |
@@ -125,6 +125,48 @@ override with `--var catalog=<c> --var schema=<s>`. Workspace capability notes:
 [docs/workspace_capabilities.md](docs/workspace_capabilities.md). For the existing
 app and its least-privilege configuration, see [deployment](docs/deployment.md);
 do not rerun deployment commands merely to open it.
+
+## Live candidate evaluation (audit only)
+
+The weekly ingestion bundle explicitly enables `--evaluate-live` in its existing
+serialized wheel task (`max_concurrent_runs: 1`), with CPU Torch, Flower
+and MLflow. Ray is installed explicitly in the fixed minor range used by the uv override.
+Direct `energywise-ingest` execution
+keeps this stage **off** unless that flag is supplied. This configuration change
+has not been deployed or exercised against Databricks.
+
+- The stage runs only after medallion writes and dataset-update registration
+  succeed. It receives that invocation's validated in-memory Gold, source SHA,
+  update ID, current ingestion run ID and deterministic dataset version. It never
+  re-reads mutable Gold and does not use notebook-only task-value setters.
+- The first complete 58-county snapshot bootstraps `live_evaluation_successes`
+  without fitting. Later snapshots must advance its complete-month watermark;
+  duplicate, older and corrected-at-the-same-end snapshots do not retrain.
+  Incomplete history or tails and insufficient training history do not advance it.
+- Eligible snapshots fit only federated FedAvg (40 rounds, 5 local epochs, five
+  simulated regional clients). Training ends before the 12-month validation
+  window ending at the prior watermark. All newly arrived complete months form
+  one shared rolling **one-step** holdout for candidate and seasonal-naive:
+  earlier held-out actuals can supply later lags, but never fit or select models.
+  This is not recursive forecasting or a claim of multi-month-ahead accuracy.
+- MLflow records MAE, sMAPE, RMSE, WAPE and sample counts, predictions, training,
+  candidate model and county-level normalization/feature metadata. Immutable audit
+  lineage includes source/data versions, canonical Gold digest, transform/policy
+  versions and cutoffs. Changes to transform or policy semantics must bump their
+  explicit versions. No candidate is registered or promoted; no registry alias,
+  serving forecast table, existing champion or replay approval is changed.
+- Only finished audit runs are acknowledged in the separate success ledger.
+  Fit/artifact/ledger failures surface as job failures and remain retryable;
+  MLflow-context failures are marked failed, and earlier setup failures are logged.
+  If MLflow succeeds before the Delta acknowledgement fails, retry may create
+  another audit run. Deduplication assumes this serialized bundle workflow, not
+  concurrent manual invocations or exactly-once MLflow execution. The ledger is
+  neither a distributed lock nor a cross-service transaction.
+
+Historical replay remains a separate administrator-approved workflow. Live
+candidate evaluation does **not** unpause replay or authorize serving promotion.
+Offline mocks validate these contracts; real Spark/MLflow permissions, artifacts
+and runtime execution require a separately authorized deployment check.
 
 ## Honest limitations
 

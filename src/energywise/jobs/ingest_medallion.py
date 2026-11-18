@@ -30,7 +30,7 @@ from energywise.ingestion.boundaries import (
 from energywise.ingestion.cec import read_cec_workbook, to_bronze
 from energywise.ingestion.download import DownloadedFile, download
 from energywise.ingestion.sources import CA_COUNTY_BOUNDARIES, CEC_ELEC_COUNTY_MONTHLY
-from energywise.jobs.data_governance import register_update
+from energywise.jobs.data_governance import dataset_version, register_update
 from energywise.jobs.spark_io import spark as _spark
 from energywise.jobs.spark_io import to_spark_safe as _to_spark_safe
 from energywise.processing.pipeline import build_medallion
@@ -62,7 +62,9 @@ def _stage_to_volume(f: DownloadedFile, volume_dir: Path) -> None:
         shutil.copyfile(p, volume_dir / p.name)
 
 
-def run(settings: Settings, *, force_download: bool = False) -> None:  # pragma: no cover
+def run(
+    settings: Settings, *, force_download: bool = False, evaluate_live: bool = False
+) -> None:  # pragma: no cover
     spark = _spark()
     cat, sch = settings.catalog, settings.schema
     spark.sql(f"CREATE SCHEMA IF NOT EXISTS {cat}.{sch}")
@@ -135,6 +137,21 @@ def run(settings: Settings, *, force_download: bool = False) -> None:  # pragma:
         escaped = comment.replace("'", "\\'")
         spark.sql(f"COMMENT ON TABLE {settings.table(name)} IS '{escaped}'")
     log.info("Medallion build complete (run_id=%s, update_id=%s)", run_id, update_id)
+    if evaluate_live:
+        from energywise.jobs.live_learning import run_live_evaluation
+
+        run_live_evaluation(
+            settings,
+            tables.gold_consumption,
+            source_sha256=cec.sha256,
+            update_id=update_id,
+            ingestion_run_id=run_id,
+            version=dataset_version(
+                cec.sha256,
+                tables.gold_consumption["period_month"].max(),
+                len(tables.gold_consumption),
+            ),
+        )
 
 
 def main() -> None:  # pragma: no cover
@@ -142,9 +159,18 @@ def main() -> None:  # pragma: no cover
     parser.add_argument("--catalog", default=None)
     parser.add_argument("--schema", default=None)
     parser.add_argument("--force-download", action="store_true")
+    parser.add_argument(
+        "--evaluate-live",
+        action="store_true",
+        help="Evaluate new complete data; audit only, no promotion",
+    )
     args = parser.parse_args()
     overrides = {k: v for k, v in {"catalog": args.catalog, "schema": args.schema}.items() if v}
-    run(load_settings(**overrides), force_download=args.force_download)
+    run(
+        load_settings(**overrides),
+        force_download=args.force_download,
+        evaluate_live=args.evaluate_live,
+    )
 
 
 if __name__ == "__main__":  # pragma: no cover
