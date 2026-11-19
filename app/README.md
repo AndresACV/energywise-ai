@@ -30,21 +30,24 @@ value). There is no fallback to an arbitrary warehouse.
 | `ENERGYWISE_GENIE_TIMEOUT_S` | no | 120 | 1–600 s wait per Genie answer |
 | `ENERGYWISE_MAX_QUESTION_CHARS` | no | 500 | 1–4000 characters |
 | `ENERGYWISE_MAX_HISTORY` | no | 20 | 1–200 Genie turns kept per session |
-| `ENERGYWISE_ADMIN_MODE` | no | `false` | Set `true` to show approval controls |
-| `ENERGYWISE_ADMIN_ACTOR` | no | `configured-admin` | Audit label used for approval decisions |
-| `ENERGYWISE_CONTINUOUS_JOB_ID` | no | none | Numeric job ID used to start an approved analysis |
 
 These limits are safeguards, not service-level promises. Each query opens and closes
 its own SQL connection; query results are cached for 15 minutes (at most 128 entries).
 Raw Genie errors and Python tracebacks are not shown in the browser.
 
-The Continuous Learning page includes a dataset-update history. The ingestion job can
-run automatically and records each immutable source snapshot, quality checks and data
-lineage in `data_update_requests`; model analysis remains blocked until an administrator
-approves a `PENDING_REVIEW` row. Enabling `ENERGYWISE_ADMIN_MODE` is only a UI/runtime
-switch: Databricks permissions must still grant the app principal `SELECT`/`MODIFY` on
-that table and `CAN_RUN` on the continuous-learning job. The current prototype records
-in-app notifications and audit history; it does not send email or Slack notifications.
+Continuous learning is observation-only: **New data** shows automatic live candidate
+checks, and **Historical replay** shows separately stored simulation results. There
+is no administrator approval queue, decision action or job-launch control in the app.
+Retired admin environment variables are ignored and cannot restore those controls.
+The app needs no approval-table write or replay-job run permission.
+
+Ingestion records immutable snapshots, quality checks and lineage in
+`data_update_requests`. New valid snapshots use `QUALITY_PASSED`; quality failures
+remain `BLOCKED_QUALITY`. Existing rows, legacy approval fields and snapshot
+identifiers are preserved without backfill. Live evaluation stays audit-only and
+does not wait for human approval. The separate replay job stays paused and retains
+its CLI approval safeguard; removing app controls does not authorize replay or
+serving promotion.
 
 Locally, also set `DATABRICKS_CONFIG_PROFILE` (default `dev`) and run
 `streamlit run app.py` from this folder.

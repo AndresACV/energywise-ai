@@ -21,15 +21,6 @@ variables:
   genie_space_id:
     description: Genie space created by scripts/create_genie_space.py
     default: 01f1c83738801d06a6dd6892e0becfa2
-  admin_mode:
-    description: Enable approval actions in the Streamlit admin section
-    default: "false"
-  admin_actor:
-    description: Audit actor recorded for admin approvals
-    default: configured-admin
-  continuous_job_id:
-    description: Workspace job id used by the admin Run approved analysis button
-    default: ""
 
 artifacts:
   energywise_wheel:

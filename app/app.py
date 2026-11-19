@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from lib import admin, charts, genie, live_learning, overview
+from lib import charts, genie, live_learning, overview
 from lib.data import county_geojson, settings, try_table
 from lib.settings import ConfigError
 
@@ -356,7 +356,8 @@ def page_forecasting() -> None:
     reg["region"] = reg.region.map(lambda r: REGION_LABELS.get(r, "All counties"))
     st.plotly_chart(charts.metric_bars(reg, "region", metric, "model"), width="stretch")
     note(
-        "sMAPE and WAPE are scale-free (%). MAE and RMSE are in GWh and dominated by large "
+        "sMAPE and WAPE are scale-free (%); WAPE weights errors by overall consumption, not "
+        "equally by county. MAE and RMSE are in GWh and dominated by large "
         "counties such as Los Angeles."
     )
 
@@ -414,7 +415,7 @@ def page_federated() -> None:
         st.caption(f"Robustness across {seeds.seed.nunique()} random seeds (mean / std)")
         st.dataframe(agg.round(3), width="stretch")
     if h1 is not None:
-        st.subheader("H1: paired per-county comparison (sMAPE, percentage points)")
+        st.subheader("H1: pooled paired per-county comparison (sMAPE, percentage points)")
         h = h1[
             [
                 "model_a",
@@ -431,7 +432,8 @@ def page_federated() -> None:
         st.dataframe(h.round(3), hide_index=True, width="stretch")
         note(
             "Negative mean_diff means model A has lower error than model B. The 95% interval is a "
-            "bootstrap over counties; intervals that include 0 are inconclusive."
+            "bootstrap over counties; intervals that include 0 are inconclusive, not proof of "
+            "equivalence. Pooled results do not establish performance in every region."
         )
 
 
@@ -441,10 +443,12 @@ def page_continuous() -> None:
     live_learning.render()
     st.subheader("Historical replay")
     note(
-        "Historical replay: each tick releases the next 3 months of real CEC data "
+        "Stored historical replay results (separate from automatic New data audits): "
+        "each tick releases the next 3 months of real CEC data "
         "(<b>simulation clock</b>), ingests them into Delta, retrains a federated candidate, and "
         "promotes it only if it beats the current champion on the same recent window. "
-        "Wall-clock time is shown separately."
+        "Wall-clock time is shown separately. The replay job remains paused with its existing "
+        "CLI approval safeguard; this page only reads stored results."
     )
     promos = try_table("gold_model_promotions")
     live = live_forecasts()
@@ -522,75 +526,6 @@ def page_continuous() -> None:
             width="stretch",
         )
 
-    st.divider()
-    st.subheader("Data update administration")
-    note(
-        "Ingestion can run automatically, but model analysis waits for an administrator "
-        "approval. This history identifies the exact dataset snapshot used by each analysis."
-    )
-    updates = admin.update_history()
-    if updates is None or updates.empty:
-        st.info("No ingestion update history is available yet.")
-        return
-    pending = updates[updates.status == "PENDING_REVIEW"]
-    if not pending.empty:
-        st.warning(f"{len(pending)} dataset update(s) are waiting for administrator review.")
-    history_cols = [
-        "update_id",
-        "dataset_version",
-        "data_through",
-        "row_count",
-        "quality_passed",
-        "status",
-        "detected_at_utc",
-        "approved_by",
-        "approval_reason",
-        "analysis_run_id",
-    ]
-    st.dataframe(
-        updates[[c for c in history_cols if c in updates.columns]],
-        hide_index=True,
-        width="stretch",
-        height=260,
-    )
-    if not settings().admin_mode:
-        st.info(
-            "Admin actions are disabled. Set ENERGYWISE_ADMIN_MODE=true and configure the "
-            "workspace job permissions to enable approval controls."
-        )
-        return
-    if not pending.empty:
-        selected = st.selectbox("Dataset update to review", pending.update_id.tolist())
-        row = pending.set_index("update_id").loc[selected]
-        st.caption(
-            f"Dataset version {row.dataset_version} · data through "
-            f"{pd.Timestamp(row.data_through):%Y-%m-%d} · {int(row.row_count):,} rows · "
-            f"{int(row.quality_warning_count)} warning(s)"
-        )
-        reason = st.text_area("Approval/rejection reason", max_chars=1000)
-        approve, reject = st.columns(2)
-        if approve.button("Approve dataset", type="primary", width="stretch"):
-            admin.decide_update(settings(), selected, "APPROVED", reason)
-            st.success("Dataset approved. It is ready for the continuous-learning analysis.")
-            st.rerun()
-        if reject.button("Reject dataset", width="stretch"):
-            admin.decide_update(settings(), selected, "REJECTED", reason)
-            st.warning("Dataset rejected and recorded in the audit history.")
-            st.rerun()
-
-    approved = updates[
-        (updates.status == "APPROVED")
-        & updates.analysis_run_id.fillna("").eq("")
-    ]
-    if not approved.empty:
-        st.subheader("Approved analyses")
-        selected = st.selectbox("Approved dataset to process", approved.update_id.tolist())
-        if settings().continuous_job_id:
-            if st.button("Run approved analysis", width="stretch"):
-                result = admin.run_approved_analysis(settings(), selected)
-                st.success(f"Analysis job started (run {result.run_id}).")
-        else:
-            st.info("Configure ENERGYWISE_CONTINUOUS_JOB_ID to enable the run button.")
 
 
 # --------------------------------------------------------------------------------------

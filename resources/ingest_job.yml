@@ -7,7 +7,8 @@ resources:
         boundaries, then builds Bronze/Silver/Gold Delta tables in Unity Catalog.
         Serverless; processes ~80k rows. Runs automatically to detect new source snapshots;
         new complete months trigger audit-only candidate evaluation (no serving promotion).
-        Replay analysis remains administrator-approved.
+        Validated snapshots are quality-passed, not queued for human review.
+        Separate historical replay remains paused with its existing CLI approval safeguard.
       max_concurrent_runs: 1
       schedule:
         quartz_cron_expression: "0 0 5 ? * MON"

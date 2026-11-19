@@ -29,7 +29,7 @@ def render(monkeypatch):
     monkeypatch.setattr(st, "navigation", lambda pages, **kw: navigation(
         [page for page in pages if page.title == "Continuous learning"], **kw))
 
-    def run(frame=None, error=None):
+    def run(frame=None, error=None, replay=None):
         def query(statement):
             if "live_evaluation_successes" in statement:
                 assert statement.endswith("ORDER BY completed_at_utc DESC LIMIT 1")
@@ -39,7 +39,10 @@ def render(monkeypatch):
                 return pd.DataFrame() if frame is None else pd.DataFrame([frame])
             return None  # historical replay is deliberately absent
         monkeypatch.setattr(data, "query", query)
-        monkeypatch.setattr(data, "try_table", lambda *a, **k: None)
+        def read_table(name, *args, **kwargs):
+            assert name != "data_update_requests", "The app must not read an approval queue"
+            return replay if name == "gold_model_promotions" else None
+        monkeypatch.setattr(data, "try_table", read_table)
         app = AppTest.from_file(str(ROOT / "app/app.py")).run(timeout=30)
         assert not app.exception
         return app
@@ -92,3 +95,26 @@ def test_latest_read_uses_guarded_identifier_and_existing_bounded_query(monkeypa
     data.latest_live_acknowledgement()
     assert statements == [f"SELECT * FROM {data.fq('live_evaluation_successes')} "
                           "ORDER BY completed_at_utc DESC LIMIT 1"]
+
+
+def test_stored_replay_and_new_data_remain_read_only_with_stale_admin_env(render, monkeypatch):
+    monkeypatch.setenv("ENERGYWISE_ADMIN_MODE", "true")
+    monkeypatch.setenv("ENERGYWISE_ADMIN_ACTOR", "legacy-actor")
+    monkeypatch.setenv("ENERGYWISE_CONTINUOUS_JOB_ID", "123")
+    replay = pd.DataFrame([{
+        "tick": 1, "sim_clock": pd.Timestamp("2021-03-01"),
+        "wall_clock_utc": pd.Timestamp("2026-11-17"), "new_months": 3,
+        "retrained": True, "candidate_version": 2, "candidate_smape": 3.0,
+        "champion_smape": 4.0, "seasonal_naive_smape": 5.0, "promoted": True,
+        "champion_version_after": 2, "reason": "historical result",
+        "data_update_id": "legacy-update",
+    }])
+    app = render(acknowledgement(), replay=replay)
+    text = words(app)
+    assert "New data" in text and "Historical replay" in text
+    assert "paused" in text and "CLI approval safeguard" in text
+    assert {m.value for m in app.metric} >= {"1.00 GWh", "2.00 GWh", "Mar 2021", "v2"}
+    assert "legacy-update" in app.dataframe[0].value.data_update_id.tolist()
+    assert not app.button and not app.text_area and not app.selectbox
+    for retired in ("Data update administration", "waiting for administrator", "Admin actions"):
+        assert retired not in text

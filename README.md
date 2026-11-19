@@ -163,7 +163,13 @@ has not been deployed or exercised against Databricks.
   concurrent manual invocations or exactly-once MLflow execution. The ledger is
   neither a distributed lock nor a cross-service transaction.
 
-Historical replay remains a separate administrator-approved workflow. Live
+New quality-validated ingestion snapshots record `QUALITY_PASSED`, not a human
+review request; failed checks remain `BLOCKED_QUALITY`. Existing snapshot history,
+legacy approval fields and deduplication remain unchanged. The app is read-only:
+there is no approval queue, decision action or job-launch control.
+
+Historical replay remains separate, paused and protected by its existing CLI
+approval safeguard. Live
 candidate evaluation does **not** unpause replay or authorize serving promotion.
 Offline mocks validate these contracts; real Spark/MLflow permissions, artifacts
 and runtime execution require a separately authorized deployment check.

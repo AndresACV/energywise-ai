@@ -63,19 +63,27 @@ def test_genie_space_is_optional():
     assert load(ENERGYWISE_GENIE_SPACE_ID=" ").genie_space_id is None
 
 
-def test_admin_mode_requires_an_audit_actor_and_validates_job_id():
+def test_stale_admin_environment_cannot_enable_app_mutations():
     cfg = load(
         ENERGYWISE_ADMIN_MODE="true",
-        ENERGYWISE_ADMIN_ACTOR="operations-admin",
-        ENERGYWISE_CONTINUOUS_JOB_ID="123456789",
+        ENERGYWISE_ADMIN_ACTOR=" ",
+        ENERGYWISE_CONTINUOUS_JOB_ID="invalid-job-id",
     )
-    assert cfg.admin_mode is True
-    assert cfg.admin_actor == "operations-admin"
-    assert cfg.continuous_job_id == "123456789"
-    with pytest.raises(settings.ConfigError, match="ENERGYWISE_ADMIN_ACTOR"):
-        load(ENERGYWISE_ADMIN_MODE="true", ENERGYWISE_ADMIN_ACTOR=" ")
-    with pytest.raises(settings.ConfigError, match="ENERGYWISE_CONTINUOUS_JOB_ID"):
-        load(ENERGYWISE_CONTINUOUS_JOB_ID="job-id")
+    assert not {"admin_mode", "admin_actor", "continuous_job_id"} & vars(cfg).keys()
+    assert not hasattr(data, "execute_statement")
+    assert not (ROOT / "app/lib/admin.py").exists()
+
+
+def test_approval_controls_and_bundle_wiring_are_removed():
+    app_source = (ROOT / "app/app.py").read_text(encoding="utf-8")
+    for retired in ("Data update administration", "Approve dataset", "Reject dataset",
+                    "Run approved analysis", "admin."):
+        assert retired not in app_source
+    for path in ("databricks.yml", "resources/app.yml"):
+        source = (ROOT / path).read_text(encoding="utf-8")
+        for retired in ("admin_mode", "admin_actor", "continuous_job_id",
+                        "ENERGYWISE_ADMIN_", "ENERGYWISE_CONTINUOUS_JOB_ID"):
+            assert retired not in source
 
 
 class FakeCursor:

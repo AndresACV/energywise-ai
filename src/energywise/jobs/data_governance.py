@@ -1,9 +1,8 @@
-"""Dataset update tracking and approval gates for continuous learning.
+"""Track immutable ingestion snapshots and quality results.
 
-Ingestion is automatic, but model analysis is approval-driven.  The tables created here
-are the audit boundary between those two workflows.  They intentionally keep the source
-snapshot, quality result and approval decision together so every model run can identify
-which dataset it used.
+New successful snapshots are quality-validated, not queued for human review. Legacy
+approval and analysis fields remain intact for historical lineage and the separate
+paused replay workflow; registration never rewrites an existing snapshot.
 """
 
 from __future__ import annotations
@@ -49,7 +48,7 @@ def update_record(
     checks: pd.DataFrame,
     source_name: str = "cec_elec_county_monthly",
 ) -> dict[str, object]:
-    """Build one auditable pending-review record from an ingestion result."""
+    """Build one auditable quality result from an ingestion snapshot."""
     errors = checks[(~checks["passed"]) & (checks["severity"] == "error")]
     warnings = checks[(~checks["passed"]) & (checks["severity"] == "warning")]
     passed = errors.empty
@@ -67,7 +66,7 @@ def update_record(
         "quality_error_count": int(len(errors)),
         "quality_warning_count": int(len(warnings)),
         "detected_at_utc": _now(),
-        "status": "PENDING_REVIEW" if passed else "BLOCKED_QUALITY",
+        "status": "QUALITY_PASSED" if passed else "BLOCKED_QUALITY",
         "approved_by": "",
         "approved_at_utc": pd.NaT,
         "approval_reason": "",
@@ -119,7 +118,7 @@ def register_update(
         update_frame([record]),
         mode="append",
         comment=(
-            "Dataset ingestion history and approval gate for EnergyWise continuous learning. "
+            "Dataset ingestion history and quality results for EnergyWise continuous learning. "
             "One row per immutable source snapshot."
         ),
     )

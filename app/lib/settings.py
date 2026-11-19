@@ -13,7 +13,6 @@ from dataclasses import dataclass
 _IDENT = re.compile(r"^[A-Za-z0-9_]{1,255}$")
 _WAREHOUSE = re.compile(r"^[0-9a-f]{16}$")
 _SPACE = re.compile(r"^[0-9a-f]{32}$")
-_JOB_ID = re.compile(r"^[0-9]+$")
 
 # variable: (default, maximum); every limit must be a positive integer.
 LIMITS = {
@@ -40,9 +39,6 @@ class Settings:
     genie_timeout_s: int
     max_question_chars: int
     max_history: int
-    admin_mode: bool
-    admin_actor: str
-    continuous_job_id: str | None
 
 
 def _match(env: Mapping[str, str], name: str, pattern: re.Pattern, default: str = "") -> str:
@@ -68,15 +64,6 @@ def load(env: Mapping[str, str]) -> Settings:
     space = env.get("ENERGYWISE_GENIE_SPACE_ID", "").strip()
     if space and not _SPACE.fullmatch(space):
         raise ConfigError("ENERGYWISE_GENIE_SPACE_ID has an invalid format")
-    admin_mode = env.get("ENERGYWISE_ADMIN_MODE", "false").strip().lower() in (
-        "1", "true", "yes"
-    )
-    actor = env.get("ENERGYWISE_ADMIN_ACTOR", "configured-admin").strip()
-    if admin_mode and not actor:
-        raise ConfigError("ENERGYWISE_ADMIN_ACTOR is required when ENERGYWISE_ADMIN_MODE is true")
-    job_id = env.get("ENERGYWISE_CONTINUOUS_JOB_ID", "").strip()
-    if job_id and not _JOB_ID.fullmatch(job_id):
-        raise ConfigError("ENERGYWISE_CONTINUOUS_JOB_ID has an invalid format")
     return Settings(
         catalog=_match(env, "ENERGYWISE_CATALOG", _IDENT, "workspace"),
         schema=_match(env, "ENERGYWISE_SCHEMA", _IDENT, "energywise_dev"),
@@ -87,7 +74,4 @@ def load(env: Mapping[str, str]) -> Settings:
         genie_timeout_s=_limit(env, "ENERGYWISE_GENIE_TIMEOUT_S"),
         max_question_chars=_limit(env, "ENERGYWISE_MAX_QUESTION_CHARS"),
         max_history=_limit(env, "ENERGYWISE_MAX_HISTORY"),
-        admin_mode=admin_mode,
-        admin_actor=actor,
-        continuous_job_id=job_id or None,
     )

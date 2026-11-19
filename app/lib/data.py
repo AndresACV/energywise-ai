@@ -72,21 +72,6 @@ def run_query(statement: str, cfg: Settings, cred: Config, connect=sql.connect) 
     return normalize_timestamps(result.to_pandas())
 
 
-def execute_statement(statement: str) -> None:
-    """Execute a bounded admin mutation using the configured SQL warehouse."""
-    cfg, cred = settings(), _config()
-    with (
-        sql.connect(
-            server_hostname=cred.host.replace("https://", ""),
-            http_path=f"/sql/1.0/warehouses/{cfg.warehouse_id}",
-            credentials_provider=lambda: cred.authenticate,
-            session_configuration={"STATEMENT_TIMEOUT": str(cfg.query_timeout_s)},
-        ) as connection,
-        connection.cursor() as cur,
-    ):
-        cur.execute(statement)
-
-
 @st.cache_data(ttl=900, max_entries=128, show_spinner="Loading data...")
 def query(statement: str) -> pd.DataFrame:
     return run_query(statement, settings(), _config())
