@@ -1,4 +1,4 @@
-"""Plotly figure builders (pure functions of DataFrames; no Streamlit, unit-testable)."""
+"""Plotly figure builders (DataFrame-based presentation; locale-aware labels, unit-testable)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
+
+from lib.i18n import locale, tr
 
 # Soft pastel palette on white.
 BLUE, GREEN, LAVENDER, SLATE, GRAY = "#6FA8DC", "#8CCB9E", "#B39DDB", "#334155", "#B0B7C3"
@@ -32,6 +34,46 @@ MODEL_LABELS = {
 FONT = {"family": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "color": SLATE, "size": 13}
 
 
+_MODEL_ES = {
+    "seasonal_naive": "Ingenuo estacional",
+    "local": "Local (por región)",
+    "centralized": "Centralizado",
+    "federated": "Federado (FedAvg)",
+    "federated_ft": "Federado + ajuste local",
+    "federated_champion": "Modelo federado seleccionado",
+}
+
+
+def model_label(value: str) -> str:
+    """Translate model presentation without changing its data identifier."""
+    return tr(MODEL_LABELS.get(value, value), _MODEL_ES.get(value, value))
+
+
+def presentation_table(frame: pd.DataFrame) -> pd.DataFrame:
+    """Return localized headings on a copy, including multi-level aggregate headings."""
+    labels = {
+        "model": "Modelo",
+        "smape_pct": "sMAPE (%)",
+        "mae_gwh": "MAE (GWh)",
+        "rmse_gwh": "RMSE (GWh)",
+        "wape_pct": "WAPE (%)",
+        "model_a": "Modelo A",
+        "model_b": "Modelo B",
+        "mean_diff": "Diferencia media",
+        "ci95_low": "IC 95% inferior",
+        "ci95_high": "IC 95% superior",
+        "a_wins_counties": "Condados ganados por A",
+        "n_counties": "Número de condados",
+        "mean": "Media",
+        "std": "Desviación estándar",
+    }
+    if locale() != "es":
+        return frame.copy()
+    result = frame.rename(columns=labels)
+    result.index = result.index.rename(labels.get(result.index.name, result.index.name))
+    return result
+
+
 def layout(fig: go.Figure, title: str | None = None, height: int = 420) -> go.Figure:
     fig.update_layout(
         title={"text": title, "x": 0, "font": {"size": 15}} if title else None,
@@ -42,6 +84,7 @@ def layout(fig: go.Figure, title: str | None = None, height: int = 420) -> go.Fi
         margin={"l": 10, "r": 10, "t": 50 if title else 10, "b": 10},
         legend={"orientation": "h", "y": -0.15, "x": 0},
         hoverlabel={"bgcolor": "white"},
+        separators=",." if locale() == "es" else ".,",
     )
     fig.update_xaxes(showgrid=False, linecolor="#E2E8F0")
     fig.update_yaxes(gridcolor="#EEF2F7", zeroline=False)
@@ -90,6 +133,18 @@ def county_choropleth(
     return layout(fig, title, height=560)
 
 
+def _monthly_hover(fig: go.Figure) -> None:
+    """Use numeric month ticks and localized hover nouns to avoid English date names."""
+    fig.update_xaxes(title_text=tr("Month", "Mes"), tickformat="%m/%Y")
+    for trace in fig.data:
+        trace.hovertemplate = (
+            tr("Month", "Mes")
+            + ": %{x|%m/%Y}<br>"
+            + tr("Demand", "Demanda")
+            + ": %{y:,.1f} GWh<extra>%{fullData.name}</extra>"
+        )
+
+
 def history_forecast_lines(
     history: pd.DataFrame,
     forecasts: pd.DataFrame | None,
@@ -103,7 +158,7 @@ def history_forecast_lines(
         go.Scatter(
             x=history["period_month"],
             y=history["value"],
-            name="Historical (CEC)",
+            name=tr("Historical (CEC)", "Histórico (CEC)"),
             mode="lines",
             line={"color": SLATE, "width": 2},
         )
@@ -116,12 +171,17 @@ def history_forecast_lines(
                     x=grp["period_month"],
                     y=grp["value"],
                     mode="lines+markers",
-                    name=f"Predicted - {MODEL_LABELS.get(model, model)}",
+                    name=tr(
+                        "Predicted - {model}", "Predicción - {model}", model=model_label(model)
+                    ),
                     line={"color": MODEL_COLORS.get(model, PEACH), "width": 2, "dash": "dash"},
                     marker={"size": 5},
                 )
             )
-    fig.update_yaxes(title_text=y_label)
+    fig.update_yaxes(
+        title_text=tr("GWh / month", "GWh / mes") if y_label == "GWh / month" else y_label
+    )
+    _monthly_hover(fig)
     return layout(fig, title)
 
 
@@ -133,7 +193,7 @@ def backtest_lines(backtest: pd.DataFrame, models: list[str], title: str | None 
         go.Scatter(
             x=actual["period_month"],
             y=actual["actual_gwh"],
-            name="Actual",
+            name=tr("Actual", "Real"),
             line={"color": SLATE, "width": 2},
         )
     )
@@ -143,11 +203,12 @@ def backtest_lines(backtest: pd.DataFrame, models: list[str], title: str | None 
             go.Scatter(
                 x=grp["period_month"],
                 y=grp["predicted_gwh"],
-                name=MODEL_LABELS.get(m, m),
+                name=model_label(m),
                 line={"color": MODEL_COLORS.get(m, PEACH), "dash": "dot"},
             )
         )
-    fig.update_yaxes(title_text="GWh / month")
+    fig.update_yaxes(title_text=tr("GWh / month", "GWh / mes"))
+    _monthly_hover(fig)
     return layout(fig, title, height=360)
 
 
@@ -159,9 +220,25 @@ def metric_bars(df: pd.DataFrame, x: str, y: str, color: str, title: str | None 
         color=color,
         barmode="group",
         color_discrete_map={k: MODEL_COLORS.get(k, PEACH) for k in df[color].unique()},
-        labels={y: y.replace("_", " "), x: ""},
+        labels={
+            y: tr(
+                y.replace("_", " "),
+                {
+                    "smape_pct": "sMAPE (%)",
+                    "mae_gwh": "MAE (GWh)",
+                    "rmse_gwh": "RMSE (GWh)",
+                    "wape_pct": "WAPE (%)",
+                }.get(y, y.replace("_", " ")),
+            ),
+            x: tr("", "Región") if x == "region" else "",
+            color: tr("Model", "Modelo"),
+        },
     )
-    fig.for_each_trace(lambda t: t.update(name=MODEL_LABELS.get(t.name, t.name)))
+    for trace in fig.data:
+        original = trace.name
+        trace.name = model_label(original)
+        if trace.hovertemplate:
+            trace.hovertemplate = trace.hovertemplate.replace(f"{original}<", f"{trace.name}<")
     return layout(fig, title, height=380)
 
 
@@ -195,10 +272,17 @@ def federation_diagram(clients: pd.DataFrame, best_round: int | None = None) -> 
             text=clients["region_label"],
             textposition="bottom center",
             customdata=clients["n_train_rows"],
-            hovertemplate="%{text}<br>%{customdata:,} local training rows<extra></extra>",
+            hovertemplate=tr(
+                "%{text}<br>%{customdata:,} local training rows<extra></extra>",
+                "%{text}<br>%{customdata:,} filas de entrenamiento local<extra></extra>",
+            ),
         )
     )
-    label = "Global model<br>(FedAvg)" + (f"<br>best round {best_round}" if best_round else "")
+    label = tr("Global model<br>(FedAvg)", "Modelo global<br>(FedAvg)") + (
+        tr("<br>best round {round}", "<br>mejor ronda {round}", round=best_round)
+        if best_round
+        else ""
+    )
     fig.add_trace(
         go.Scatter(
             x=[0],
@@ -223,7 +307,7 @@ def rounds_chart(rounds: pd.DataFrame) -> go.Figure:
         go.Scatter(
             x=rounds["round"],
             y=rounds["train_loss"],
-            name="Client train loss",
+            name=tr("Client train loss", "Pérdida de entrenamiento de clientes"),
             line={"color": LAVENDER},
         )
     )
@@ -231,7 +315,10 @@ def rounds_chart(rounds: pd.DataFrame) -> go.Figure:
         go.Scatter(
             x=rounds["round"],
             y=rounds["val_loss"],
-            name="Client validation loss (aggregated)",
+            name=tr(
+                "Client validation loss (aggregated)",
+                "Pérdida de validación de clientes (agregada)",
+            ),
             line={"color": BLUE},
         )
     )
@@ -242,13 +329,22 @@ def rounds_chart(rounds: pd.DataFrame) -> go.Figure:
                 x=best["round"],
                 y=best["val_loss"],
                 mode="markers",
-                name="Selected round",
+                name=tr("Selected round", "Ronda seleccionada"),
                 marker={"size": 12, "color": GREEN, "symbol": "star"},
             )
         )
-    fig.update_xaxes(title_text="Communication round")
-    fig.update_yaxes(title_text="MSE (log-change target)", type="log")
-    return layout(fig, "FedAvg training rounds", height=380)
+    for trace in fig.data:
+        trace.hovertemplate = (
+            tr("Round", "Ronda")
+            + ": %{x}<br>"
+            + tr("Loss", "Pérdida")
+            + ": %{y}<extra>%{fullData.name}</extra>"
+        )
+    fig.update_xaxes(title_text=tr("Communication round", "Ronda de comunicación"))
+    fig.update_yaxes(
+        title_text=tr("MSE (log-change target)", "MSE (objetivo de cambio logarítmico)"), type="log"
+    )
+    return layout(fig, tr("FedAvg training rounds", "Rondas de entrenamiento FedAvg"), height=380)
 
 
 def scenario_map(

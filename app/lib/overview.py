@@ -2,9 +2,11 @@
 
 import pandas as pd
 
+from lib.i18n import month_label, tr
+
 
 def period_label(start: pd.Timestamp, end: pd.Timestamp) -> str:
-    return f"{start:%b %Y} - {end:%b %Y}"
+    return f"{month_label(start)} - {month_label(end)}"
 
 
 def _complete_window(frame: pd.DataFrame, expected: pd.MultiIndex, column: str) -> bool:
@@ -51,4 +53,9 @@ def replay_delta(history: pd.DataFrame, forecasts: pd.DataFrame) -> str | None:
     if total <= 0:
         return None
     delta = 100 * (forecasts.predicted_gwh.sum() / total - 1)
-    return f"{delta:+.1f}% vs trailing actuals ({period_label(before[0], before[-1])})"
+    return tr(
+        "{delta:+.1f}% vs trailing actuals ({period})",
+        "{delta:+.1f}% frente a datos reales previos ({period})",
+        delta=delta,
+        period=period_label(before[0], before[-1]),
+    )

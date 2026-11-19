@@ -9,7 +9,7 @@ import pandas as pd
 import streamlit as st
 from lib import charts, genie, live_learning, overview
 from lib.data import county_geojson, settings, try_table
-from lib.i18n import config_error, render_selector, tr
+from lib.i18n import config_error, month_label, render_selector, sector_label, tr
 from lib.settings import ConfigError
 
 st.set_page_config(page_title="EnergyWise AI", page_icon="⚡", layout="wide")
@@ -84,10 +84,14 @@ def live_forecasts() -> pd.DataFrame | None:
 
 # --------------------------------------------------------------------------------------
 def page_overview() -> None:
-    st.title("California electricity demand")
+    st.title(tr("California electricity demand", "Demanda eléctrica de California"))
     st.caption(
-        "Monthly consumption by county from the California Energy Commission (real data) "
-        "and federated-model forecasts (predicted)."
+        tr(
+            "Monthly consumption by county from the California Energy Commission (real data) and "
+            "federated-model forecasts (predicted).",
+            "Consumo mensual por condado de la California Energy Commission (datos reales) y "
+            "pronósticos del modelo federado (predicciones).",
+        )
     )
     gold = consumption()
     if gold.empty:
@@ -101,19 +105,37 @@ def page_overview() -> None:
     years = sorted(gold.year.unique())
     c1, c2, c3, c4 = st.columns([1.2, 1, 1, 1.4])
     data_type = c1.radio(
-        "Data type",
+        tr("Data type", "Tipo de datos"),
         ["Historical", "Historical replay forecast"],
         horizontal=False,
+        key="overview_data_type",
+        format_func={
+            "Historical": tr("Historical", "Histórico"),
+            "Historical replay forecast": tr(
+                "Historical replay forecast", "Pronóstico de reproducción histórica"
+            ),
+        }.get,
         disabled=latest_fc is None,
     )
     sector = c2.selectbox(
-        "Sector",
+        tr("Sector", "Sector"),
         ["total_gwh", "residential_gwh", "non_residential_gwh"],
-        format_func=lambda s: s.replace("_gwh", "").replace("_", "-").title(),
+        format_func={
+            value: sector_label(value)
+            for value in ("total_gwh", "residential_gwh", "non_residential_gwh")
+        }.get,
+        key="overview_sector",
         disabled=data_type != "Historical",
     )
-    year = c3.selectbox("Year", years[::-1], disabled=data_type != "Historical")
-    regions = c4.multiselect("Regions", list(REGION_LABELS), format_func=REGION_LABELS.get)
+    year = c3.selectbox(
+        tr("Year", "Año"), years[::-1], key="overview_year", disabled=data_type != "Historical"
+    )
+    regions = c4.multiselect(
+        tr("Regions", "Regiones"),
+        list(REGION_LABELS),
+        key="overview_regions",
+        format_func=REGION_LABELS.get,
+    )
 
     scope = gold if not regions else gold[gold.region.isin(regions)]
     if latest_fc is not None:
@@ -122,9 +144,14 @@ def page_overview() -> None:
             latest_fc = None
         elif not overview.complete_forecast(scope, latest_fc):
             st.warning(
-                "Replay forecast unavailable: the selected counties require a complete "
-                "12-month horizon with unique, finite predictions. No partial totals "
-                "or prediction charts are shown."
+                tr(
+                    "Replay forecast unavailable: the selected counties require a complete "
+                    "12-month horizon with unique, finite predictions. No partial totals or "
+                    "prediction charts are shown.",
+                    "Pronóstico de reproducción no disponible: los condados seleccionados "
+                    "requieren un horizonte completo de 12 meses con predicciones únicas y "
+                    "finitas. No se muestran totales parciales ni gráficos de predicción.",
+                )
             )
             latest_fc = None
         else:
@@ -133,12 +160,25 @@ def page_overview() -> None:
                 latest_fc.period_month.min(), latest_fc.period_month.max()
             )
             st.caption(
-                f"Historical replay forecast issued at simulation clock {origin:%b %Y}; "
-                f"predicted horizon: {horizon}. These are model outputs, not measurements "
-                "or a forecast from today's date. Forecast totals follow the Regions filter."
+                tr(
+                    "Historical replay forecast issued at simulation clock {origin}; predicted "
+                    "horizon: {horizon}. These are model outputs, not measurements or a forecast "
+                    "from today's date. Forecast totals follow the Regions filter.",
+                    "Pronóstico de reproducción histórica emitido en el reloj de simulación "
+                    "{origin}; horizonte previsto: {horizon}. Son resultados del modelo, no "
+                    "mediciones ni un pronóstico desde la fecha actual. Los totales siguen el "
+                    "filtro de Regiones.",
+                    origin=month_label(origin),
+                    horizon=horizon,
+                )
             )
     if data_type != "Historical" and latest_fc is None:
-        st.info("No replay forecasts are available for the selected regions.")
+        st.info(
+            tr(
+                "No replay forecasts are available for the selected regions.",
+                "No hay pronósticos de reproducción disponibles para las regiones seleccionadas.",
+            )
+        )
         return
 
     if data_type == "Historical":
@@ -148,18 +188,25 @@ def page_overview() -> None:
         values = sel.groupby(["county_fips", "county_name"], as_index=False)[sector].sum()
         values = values.rename(columns={sector: "value"})
         label, title = (
-            "GWh / year",
-            f"Historical consumption {year} ({sector[:-4].replace('_', '-')})",
+            tr("GWh / year", "GWh / año"),
+            tr(
+                "Historical consumption {year} ({sector})",
+                "Consumo histórico {year} ({sector})",
+                year=year,
+                sector=tr(sector[:-4].replace("_", "-"), sector_label(sector)),
+            ),
         )
     else:
         sel = latest_fc
         values = sel.groupby(["county_fips", "county_name"], as_index=False)["predicted_gwh"].sum()
         values = values.rename(columns={"predicted_gwh": "value"})
         start, end = sel.period_month.min(), sel.period_month.max()
-        label = "GWh (replay prediction)"
-        title = (
-            f"Replay prediction {start:%b %Y} - {end:%b %Y} "
-            f"(issued {origin:%b %Y}, federated champion)"
+        label = tr("GWh (replay prediction)", "GWh (predicción de reproducción)")
+        title = tr(
+            "Replay prediction {period} (issued {origin}, federated champion)",
+            "Predicción de reproducción {period} (emitida {origin}, modelo federado seleccionado)",
+            period=overview.period_label(start, end),
+            origin=month_label(origin),
         )
 
     complete_years = [y for y in years if gold[gold.year == y].month.nunique() == 12]
@@ -176,20 +223,29 @@ def page_overview() -> None:
         else None
     )
     k1.metric(
-        f"Statewide {last_year}",
+        tr("Statewide {year}", "Total estatal {year}", year=last_year),
         f"{state[last_year]:,.1f} TWh",
         annual_delta,
     )
-    k2.metric("Counties", f"{gold.county_fips.nunique()}")
-    k3.metric("History", f"{gold.period_month.min():%b %Y} - {gold.period_month.max():%b %Y}")
+    k2.metric(tr("Counties", "Condados"), f"{gold.county_fips.nunique()}")
+    k3.metric(
+        tr("History", "Historial"),
+        overview.period_label(gold.period_month.min(), gold.period_month.max()),
+    )
     if latest_fc is not None:
         k4.metric(
-            f"Replay forecast ({horizon})",
+            tr(
+                "Replay forecast ({horizon})",
+                "Pronóstico de reproducción ({horizon})",
+                horizon=horizon,
+            ),
             f"{latest_fc.predicted_gwh.sum() / 1000:,.1f} TWh",
             overview.replay_delta(scope, latest_fc),
         )
     elif live is not None:
-        k4.metric("Replay forecast", "Unavailable")
+        k4.metric(
+            tr("Replay forecast", "Pronóstico de reproducción"), tr("Unavailable", "No disponible")
+        )
 
     left, right = st.columns([1.35, 1])
     with left:
@@ -210,15 +266,19 @@ def page_overview() -> None:
             charts.history_forecast_lines(
                 hist.rename(columns={"total_gwh": "value"}),
                 fc,
-                title="Monthly total (solid = CEC actuals, dashed = historical replay prediction)",
+                title=tr(
+                    "Monthly total (solid = CEC actuals, dashed = historical replay prediction)",
+                    "Total mensual (línea continua = datos reales de CEC, discontinua = "
+                    "predicción de reproducción histórica)",
+                ),
             ),
             width="stretch",
         )
         top = values.sort_values("value", ascending=False).head(8)
         st.dataframe(
             top.assign(county_name=top.county_name.str.title()).rename(
-                columns={"county_name": "County", "value": label}
-            )[["County", label]],
+                columns={"county_name": tr("County", "Condado"), "value": label}
+            )[[tr("County", "Condado"), label]],
             hide_index=True,
             width="stretch",
         )
@@ -371,11 +431,17 @@ def page_explainability() -> None:
 
 
 def page_forecasting() -> None:
-    st.title("Demand forecasting")
+    st.title(tr("Demand forecasting", "Pronóstico de demanda"))
     note(
-        "Forecasts are monthly, matching the CEC data. Horizons are 1-12 months ahead "
-        "(recursive). Backtests show one-step-ahead predictions on the 2023-2024 test window, "
-        "which no model saw during training or model selection."
+        tr(
+            "Forecasts are monthly, matching the CEC data. Horizons are 1-12 months ahead "
+            "(recursive). Backtests show one-step-ahead predictions on the 2023-2024 test "
+            "window, which no model saw during training or model selection.",
+            "Los pronósticos son mensuales, como los datos de CEC. Los horizontes son de 1 a 12 "
+            "meses (recursivos). Las pruebas retrospectivas muestran predicciones a un mes en el "
+            "período de prueba 2023-2024, que ningún modelo utilizó para entrenamiento ni "
+            "selección.",
+        )
     )
     gold = consumption()
     fc = try_table("gold_county_forecasts")
@@ -390,17 +456,29 @@ def page_forecasting() -> None:
     counties = sorted(gold.county_name.unique())
     c1, c2, c3 = st.columns([1.2, 2, 1])
     scope = c1.selectbox(
-        "County or region",
+        tr("County or region", "Condado o región"),
         ["All California", *REGION_LABELS.values(), *[c.title() for c in counties]],
+        key="forecast_scope",
+        format_func={
+            value: tr("All California", "Toda California") if value == "All California" else value
+            for value in ["All California", *REGION_LABELS.values(), *[c.title() for c in counties]]
+        }.get,
     )
     all_models = list(charts.MODEL_LABELS)[:5]
     models = c2.multiselect(
-        "Models",
+        tr("Models", "Modelos"),
         all_models,
         default=["seasonal_naive", "local", "federated"],
-        format_func=charts.MODEL_LABELS.get,
+        format_func={model: charts.model_label(model) for model in all_models}.get,
+        key="forecast_models",
     )
-    horizon = c3.slider("Forecast horizon (months)", 1, int(fc.horizon_months.max()), 12)
+    horizon = c3.slider(
+        tr("Forecast horizon (months)", "Horizonte del pronóstico (meses)"),
+        1,
+        int(fc.horizon_months.max()),
+        12,
+        key="forecast_horizon",
+    )
 
     def subset(df: pd.DataFrame) -> pd.DataFrame:
         if scope == "All California":
@@ -421,7 +499,14 @@ def page_forecasting() -> None:
         charts.history_forecast_lines(
             hist,
             f.rename(columns={"predicted_gwh": "value"}),
-            title=f"{scope}: history and {horizon}-month forecast",
+            title=tr(
+                "{scope}: history and {horizon}-month forecast",
+                "{scope}: historial y pronóstico a {horizon} meses",
+                scope=tr("All California", "Toda California")
+                if scope == "All California"
+                else scope,
+                horizon=horizon,
+            ),
         ),
         width="stretch",
     )
@@ -429,35 +514,62 @@ def page_forecasting() -> None:
     b = subset(bt[bt.model.isin(models)])
     b = b.groupby(["model", "period_month"], as_index=False)[["actual_gwh", "predicted_gwh"]].sum()
     st.plotly_chart(
-        charts.backtest_lines(b, models, "Backtest on the test window (2023-2024)"),
+        charts.backtest_lines(
+            b,
+            models,
+            tr(
+                "Backtest on the test window (2023-2024)",
+                "Prueba retrospectiva en el período de prueba (2023-2024)",
+            ),
+        ),
         width="stretch",
     )
 
-    st.subheader("Forecast accuracy by region (test window)")
+    st.subheader(
+        tr(
+            "Forecast accuracy by region (test window)",
+            "Precisión del pronóstico por región (período de prueba)",
+        )
+    )
     metric = st.radio(
-        "Metric",
+        tr("Metric", "Métrica"),
         ["smape_pct", "mae_gwh", "rmse_gwh", "wape_pct"],
         horizontal=True,
         format_func=lambda m: m.split("_")[0].upper(),
+        key="forecast_metric",
     )
     reg = mc[mc.model.isin(models)].copy()
-    reg["region"] = reg.region.map(lambda r: REGION_LABELS.get(r, "All counties"))
+    reg["region"] = reg.region.map(
+        lambda r: REGION_LABELS.get(r, tr("All counties", "Todos los condados"))
+    )
     st.plotly_chart(charts.metric_bars(reg, "region", metric, "model"), width="stretch")
     note(
-        "sMAPE and WAPE are scale-free (%); WAPE weights errors by overall consumption, not "
-        "equally by county. MAE and RMSE are in GWh and dominated by large "
-        "counties such as Los Angeles."
+        tr(
+            "sMAPE and WAPE are scale-free (%); WAPE weights errors by overall consumption, not "
+            "equally by county. MAE and RMSE are in GWh and dominated by large counties such as "
+            "Los Angeles.",
+            "sMAPE y WAPE son independientes de la escala (%); WAPE pondera los errores por "
+            "consumo total, no por igual para cada condado. MAE y RMSE se expresan en GWh y "
+            "están dominados por condados grandes como Los Angeles.",
+        )
     )
 
 
 # --------------------------------------------------------------------------------------
 def page_federated() -> None:
-    st.title("Federated learning")
+    st.title(tr("Federated learning", "Aprendizaje federado"))
     note(
-        "Five regional clients each train the same small MLP on their own counties. Only model "
-        "weights travel to the coordinator, which averages them with FedAvg (Flower). This is a "
-        "<b>simulated</b> federation on one cluster: it demonstrates the algorithm and message "
-        "flow, not network isolation or formal privacy guarantees."
+        tr(
+            "Five regional clients each train the same small MLP on their own counties. Only "
+            "model weights travel to the coordinator, which averages them with FedAvg (Flower). "
+            "This is a <b>simulated</b> federation on one cluster: it demonstrates the algorithm "
+            "and message flow, not network isolation or formal privacy guarantees.",
+            "Cinco clientes regionales entrenan el mismo MLP pequeño con sus propios condados. "
+            "Solo los pesos del modelo viajan al coordinador, que los promedia con FedAvg "
+            "(Flower). Es una federación <b>simulada</b> en un único clúster: demuestra el "
+            "algoritmo y el flujo de mensajes, no el aislamiento de red ni garantías formales de "
+            "privacidad.",
+        )
     )
     rounds = try_table("gold_federated_rounds")
     training = try_table("gold_training_runs")
@@ -482,28 +594,57 @@ def page_federated() -> None:
 
     fed = training[training.model == "federated"]
     k1, k2, k3, k4 = st.columns(4)
-    k1.metric("Clients", int(rounds.num_clients.iloc[0]))
-    k2.metric("Rounds run / selected", f"{len(rounds)} / {int(best.iloc[0]) if len(best) else '-'}")
-    k3.metric("Model size", f"{int(rounds.model_bytes.iloc[0]) / 1024:.1f} KiB")
+    k1.metric(tr("Clients", "Clientes"), int(rounds.num_clients.iloc[0]))
+    k2.metric(
+        tr("Rounds run / selected", "Rondas ejecutadas / seleccionada"),
+        f"{len(rounds)} / {int(best.iloc[0]) if len(best) else '-'}",
+    )
+    k3.metric(
+        tr("Model size", "Tamaño del modelo"), f"{int(rounds.model_bytes.iloc[0]) / 1024:.1f} KiB"
+    )
     if len(fed):
         k4.metric(
-            "Total bytes exchanged",
+            tr("Total bytes exchanged", "Total de bytes intercambiados"),
             f"{fed.comm_bytes.iloc[0] / 1e6:.2f} MB",
-            f"{fed.duration_s.iloc[0]:.0f} s training",
+            tr(
+                "{seconds:.0f} s training",
+                "{seconds:.0f} s de entrenamiento",
+                seconds=fed.duration_s.iloc[0],
+            ),
             delta_color="off",
         )
 
-    st.subheader("Model comparison (test window, all 58 counties)")
+    st.subheader(
+        tr(
+            "Model comparison (test window, all 58 counties)",
+            "Comparación de modelos (período de prueba, los 58 condados)",
+        )
+    )
     show = mc[["model", "smape_pct", "mae_gwh", "rmse_gwh", "wape_pct"]].copy()
-    show["model"] = show.model.map(charts.MODEL_LABELS)
-    st.dataframe(show.sort_values("smape_pct").round(3), hide_index=True, width="stretch")
+    show["model"] = show.model.map(charts.model_label)
+    st.dataframe(
+        charts.presentation_table(show.sort_values("smape_pct").round(3)),
+        hide_index=True,
+        width="stretch",
+    )
     if seeds is not None and len(seeds):
         agg = seeds.groupby("model")[["smape_pct", "mae_gwh", "rmse_gwh"]].agg(["mean", "std"])
-        agg.index = agg.index.map(charts.MODEL_LABELS)
-        st.caption(f"Robustness across {seeds.seed.nunique()} random seeds (mean / std)")
-        st.dataframe(agg.round(3), width="stretch")
+        agg.index = agg.index.map(charts.model_label)
+        st.caption(
+            tr(
+                "Robustness across {count} random seeds (mean / std)",
+                "Robustez con {count} semillas aleatorias (media / desviación estándar)",
+                count=seeds.seed.nunique(),
+            )
+        )
+        st.dataframe(charts.presentation_table(agg.round(3)), width="stretch")
     if h1 is not None:
-        st.subheader("H1: pooled paired per-county comparison (sMAPE, percentage points)")
+        st.subheader(
+            tr(
+                "H1: pooled paired per-county comparison (sMAPE, percentage points)",
+                "H1: comparación pareada agrupada por condado (sMAPE, puntos porcentuales)",
+            )
+        )
         h = h1[
             [
                 "model_a",
@@ -516,12 +657,19 @@ def page_federated() -> None:
             ]
         ].copy()
         for c in ("model_a", "model_b"):
-            h[c] = h[c].map(charts.MODEL_LABELS)
-        st.dataframe(h.round(3), hide_index=True, width="stretch")
+            h[c] = h[c].map(charts.model_label)
+        st.dataframe(charts.presentation_table(h.round(3)), hide_index=True, width="stretch")
         note(
-            "Negative mean_diff means model A has lower error than model B. The 95% interval is a "
-            "bootstrap over counties; intervals that include 0 are inconclusive, not proof of "
-            "equivalence. Pooled results do not establish performance in every region."
+            tr(
+                "Negative mean_diff means model A has lower error than model B. The 95% interval "
+                "is a bootstrap over counties; intervals that include 0 are inconclusive, not "
+                "proof of equivalence. Pooled results do not establish performance in every "
+                "region.",
+                "Una diferencia media negativa indica que el modelo A tiene menor error que el "
+                "B. El intervalo del 95% se calcula mediante bootstrap sobre los condados; si "
+                "incluye 0, el resultado es inconcluso, no una prueba de equivalencia. Los "
+                "resultados agrupados no demuestran el rendimiento en cada región.",
+            )
         )
 
 

@@ -2,6 +2,7 @@
 
 import ast
 import importlib.util
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -9,6 +10,8 @@ import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "app"))
+from lib.i18n import month_label, sector_label, tr  # noqa: E402
 
 
 class UI:
@@ -29,7 +32,7 @@ class UI:
         return choices[int(self.predicted)]
 
     def selectbox(self, label, choices, **kwargs):
-        return self.year if label == "Year" else self.sector
+        return self.year if kwargs.get("key") == "overview_year" else self.sector
 
     def multiselect(self, *args, **kwargs):
         return self.regions
@@ -81,6 +84,9 @@ def render(gold, live, **options):
     )
     scope = dict(
         pd=pd,
+        tr=tr,
+        month_label=month_label,
+        sector_label=sector_label,
         st=ui,
         consumption=lambda: gold,
         live_forecasts=lambda: live,

@@ -55,3 +55,14 @@ def config_error(detail: str) -> str:
         "EnergyWise no está configurado correctamente: {detail}.",
         detail=detail,
     )
+
+
+def sector_label(value: str) -> str:
+    """Format stable sector IDs for widgets without changing filter values."""
+    english = value.replace("_gwh", "").replace("_", "-").title()
+    spanish = {
+        "total_gwh": "Total",
+        "residential_gwh": "Residencial",
+        "non_residential_gwh": "No residencial",
+    }
+    return tr(english, spanish.get(value, english))
