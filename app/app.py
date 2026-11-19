@@ -9,14 +9,17 @@ import pandas as pd
 import streamlit as st
 from lib import charts, genie, live_learning, overview
 from lib.data import county_geojson, settings, try_table
+from lib.i18n import config_error, render_selector, tr
 from lib.settings import ConfigError
 
 st.set_page_config(page_title="EnergyWise AI", page_icon="⚡", layout="wide")
 
+render_selector()
+
 try:
     settings()
 except ConfigError as exc:  # fail closed before any warehouse or Genie call
-    st.error(f"EnergyWise is not configured correctly: {exc}.")
+    st.error(config_error(str(exc)))
     st.stop()
 
 st.markdown(
@@ -50,7 +53,14 @@ def note(text: str, kind: str = "note") -> None:
 
 
 def missing(table: str, job: str) -> None:
-    st.info(f"`{table}` is not available yet. Run the `{job}` job to populate it.")
+    st.info(
+        tr(
+            "`{table}` is not available yet. Run the `{job}` job to populate it.",
+            "`{table}` aún no está disponible. Ejecute el trabajo `{job}` para completarla.",
+            table=table,
+            job=job,
+        )
+    )
 
 
 @st.cache_data(ttl=900, show_spinner=False)
@@ -216,69 +226,147 @@ def page_overview() -> None:
 
 # --------------------------------------------------------------------------------------
 def page_explainability() -> None:
-    st.title("Understanding forecasts")
+    st.title(tr("Understanding forecasts", "Cómo entender los pronósticos"))
     st.markdown(
-        "Use forecasts to compare planning scenarios before demand arrives, not as automatic "
-        "operational instructions. EnergyWise predicts **monthly total electricity consumption "
-        "per California county, in GWh**, for **1–12 months ahead**. This is energy over a "
-        "month, not hourly peak power, outages or individual customer usage."
+        tr(
+            "Use forecasts to compare planning scenarios before demand arrives, not as automatic "
+            "operational instructions. EnergyWise predicts **monthly total electricity consumption "
+            "per California county, in GWh**, for **1–12 months ahead**. This is energy over a "
+            "month, not hourly peak power, outages or individual customer usage.",
+            "Use los pronósticos para comparar escenarios de planificación antes de que llegue la "
+            "demanda, no como instrucciones operativas automáticas. EnergyWise predice el **consumo"
+            " eléctrico total mensual por condado de California, en GWh**, para **1–12 meses "
+            "futuros**. Es energía consumida durante un mes, no potencia máxima horaria, apagones "
+            "ni consumo individual.",
+        )
     )
-    st.subheader("Actuals versus predictions")
+    st.subheader(tr("Actuals versus predictions", "Valores reales frente a predicciones"))
     st.markdown(
-        "**Actual** consumption comes from California Energy Commission (CEC) records. "
-        "**Predicted** consumption is a model estimate, not a measurement. Compare the same "
-        "county, month, units and forecast issue date; a future month has no actual yet. "
-        "On Overview, solid lines show actuals and dashed lines show replay predictions. "
-        "The replay total's percentage compares with trailing actual consumption at its "
-        "origin: it is a demand-change indicator, not forecast accuracy."
+        tr(
+            "**Actual** consumption comes from California Energy Commission (CEC) records. "
+            "**Predicted** consumption is a model estimate, not a measurement. Compare the same "
+            "county, month, units and forecast issue date; a future month has no actual yet. On "
+            "Overview, solid lines show actuals and dashed lines show replay predictions. The "
+            "replay total's percentage compares with trailing actual consumption at its origin: it "
+            "is a demand-change indicator, not forecast accuracy.",
+            "El consumo **real** proviene de registros de la California Energy Commission (CEC). El"
+            " consumo **predicho** es una estimación del modelo, no una medición. Compare el mismo "
+            "condado, mes, unidades y fecha de emisión del pronóstico; un mes futuro aún no tiene "
+            "un valor real. En Resumen, las líneas continuas muestran valores reales y las "
+            "discontinuas muestran predicciones de la simulación histórica. El porcentaje del total"
+            " simulado se compara con el consumo real previo a su fecha de origen: indica cambios "
+            "en la demanda, no la precisión del pronóstico.",
+        )
     )
-    st.subheader("How the models form an estimate")
+    st.subheader(tr("How the models form an estimate", "Cómo los modelos producen una estimación"))
     st.markdown(
-        "The seasonal-naive **baseline** repeats the **same month last year**. The learned "
-        "models estimate a year-over-year change in log consumption and convert it back to "
-        "GWh. Inputs are past consumption at **1, 2, 3, 6, 12, 13 and 24** months, lagged "
-        "year-over-year changes, 3- and 12-month rolling averages and calendar month sine/cosine "
-        "signals. Scaling uses training data only; no weather or price inputs are used.\n\n"
-        "Local MLP (small neural network) models train by region; the centralized MLP pools "
-        "data. The federated MLP combines five regional clients' weights using FedAvg; a "
-        "fine-tuned variant adapts those weights regionally. This is a single-cluster "
-        "simulation, not a formal privacy guarantee.\n\n"
-        "These are methodological explanations, **not causal explanations or per-prediction "
-        "feature attribution**. A seasonal signal does not prove why a particular forecast "
-        "rose; this page does not compute SHAP values or feature contributions."
+        tr(
+            "The seasonal-naive **baseline** repeats the **same month last year**. The learned "
+            "models estimate a year-over-year change in log consumption and convert it back to GWh."
+            " Inputs are past consumption at **1, 2, 3, 6, 12, 13 and 24** months, lagged "
+            "year-over-year changes, 3- and 12-month rolling averages and calendar month "
+            "sine/cosine signals. Scaling uses training data only; no weather or price inputs are "
+            "used.\n\nLocal MLP (small neural network) models train by region; the centralized MLP "
+            "pools data. The federated MLP combines five regional clients' weights using FedAvg; a "
+            "fine-tuned variant adapts those weights regionally. This is a single-cluster "
+            "simulation, not a formal privacy guarantee.\n\nThese are methodological explanations, "
+            "**not causal explanations or per-prediction feature attribution**. A seasonal signal "
+            "does not prove why a particular forecast rose; this page does not compute SHAP values "
+            "or feature contributions.",
+            "La **referencia** estacional ingenua repite el **mismo mes del año anterior**. Los "
+            "modelos entrenados estiman el cambio interanual del logaritmo del consumo y lo "
+            "convierten a GWh. Las entradas incluyen consumo de hace **1, 2, 3, 6, 12, 13 y 24** "
+            "meses, cambios interanuales rezagados, promedios móviles de 3 y 12 meses y señales "
+            "seno/coseno del mes calendario. El escalado usa solo datos de entrenamiento; no se "
+            'usan variables meteorológicas ni precios.\n\nLos modelos MLP '
+            'locales (redes neuronales '
+            "pequeñas) se entrenan por región; el MLP centralizado agrupa los datos. El MLP "
+            "federado combina los pesos de cinco clientes regionales mediante FedAvg; una variante "
+            "ajustada adapta esos pesos a cada región. Es una simulación en un solo clúster, no una"
+            " garantía formal de privacidad.\n\nEstas son explicaciones metodológicas: **no son "
+            "explicaciones causales ni atribuciones de variables por predicción**. Una señal "
+            "estacional no demuestra por qué aumentó un pronóstico particular; esta página no "
+            "calcula valores SHAP ni contribuciones de variables.",
+        )
     )
-    st.subheader("What accuracy and the baseline tell you")
-    st.markdown(
-        "The default research backtest trains through **2020**, selects models on "
-        "**2021–2022** validation data and reports **2023–2024** test results separately. "
-        "Its one-step predictions use observed prior months. A 1–12 month forecast is "
-        "recursive: earlier predictions become inputs, so one-step scores do not establish "
-        "12-month accuracy.\n\n"
-        "**MAE** is average absolute error in GWh; **RMSE** penalizes larger errors more. "
-        "**sMAPE** compares error with actual/predicted magnitudes as a percentage; **WAPE** "
-        "divides total absolute error by total actual consumption. All are better when "
-        "lower. GWh errors and WAPE give more influence to large-demand counties. Compare "
-        "models with the seasonal baseline on the same counties and held-out months; "
-        "complexity alone does not make a model better. Past scores are not guarantees."
+    st.subheader(
+        tr("What accuracy and the baseline tell you", "Qué indican la precisión y la referencia")
     )
-    st.subheader("Historical replay is not live learning")
     st.markdown(
-        "Historical replay releases already-known CEC history using a **simulation clock**. "
-        "Its forecasts start at that historical origin, not today. Wall-clock execution "
-        "time does not make those data newly published. Replay improvements do not prove "
-        "performance on genuinely new releases; live learning requires new validated data "
-        "and separate out-of-sample evaluation."
+        tr(
+            "The default research backtest trains through **2020**, selects models on **2021–2022**"
+            " validation data and reports **2023–2024** test results separately. Its one-step "
+            "predictions use observed prior months. A 1–12 month forecast is recursive: earlier "
+            "predictions become inputs, so one-step scores do not establish 12-month accuracy.\n\n"
+            "**MAE** is average absolute error in GWh; **RMSE** penalizes larger errors more. "
+            "**sMAPE** compares error with actual/predicted magnitudes as a percentage; **WAPE** "
+            "divides total absolute error by total actual consumption. All are better when lower. "
+            "GWh errors and WAPE give more influence to large-demand counties. Compare models with "
+            "the seasonal baseline on the same counties and held-out months; complexity alone does "
+            "not make a model better. Past scores are not guarantees.",
+            "La evaluación histórica de investigación predeterminada entrena hasta **2020**, "
+            "selecciona modelos con validación de **2021–2022** e informa por separado los "
+            "resultados de prueba de **2023–2024**. Sus predicciones de un paso usan meses previos "
+            "observados. Un pronóstico de 1–12 meses es recursivo: las predicciones anteriores se "
+            "convierten en entradas, por lo que las métricas de un paso no establecen la precisión "
+            'a 12 meses.\n\n**MAE** es el error absoluto promedio en GWh; '
+            '**RMSE** penaliza más los '
+            "errores grandes. **sMAPE** compara el error con las magnitudes reales y predichas como"
+            " porcentaje; **WAPE** divide el error absoluto total por el consumo real total. En "
+            "todos los casos, un valor menor es mejor. Los errores en GWh y WAPE dan más peso a "
+            "condados de mayor demanda. Compare modelos con la referencia estacional usando los "
+            "mismos condados y meses reservados; la complejidad no mejora un modelo por sí sola. "
+            "Las métricas pasadas no son garantías.",
+        )
     )
-    st.subheader("Turn an estimate into a planning question")
+    st.subheader(
+        tr(
+            "Historical replay is not live learning",
+            "La simulación histórica no es aprendizaje en vivo",
+        )
+    )
     st.markdown(
-        "- **Service-center capacity:** if a county's forecast rises, compare staffing and "
-        "center-location scenarios before deciding; consumption does not directly measure "
-        "repair incidents.\n"
-        "- **Inventory:** compare expected material demand and replenishment scenarios "
-        "before committing stock. Operational inputs, incidents, costs and savings in "
-        "these planning demonstrations are **synthetic assumptions**, not measured outcomes.\n\n"
-        "These outputs are decision support, **not dispatch or purchase instructions**. "
-        "Validate local constraints and real operational data before taking action."
+        tr(
+            "Historical replay releases already-known CEC history using a **simulation clock**. Its"
+            " forecasts start at that historical origin, not today. Wall-clock execution time does "
+            "not make those data newly published. Replay improvements do not prove performance on "
+            "genuinely new releases; live learning requires new validated data and separate "
+            "out-of-sample evaluation.",
+            "La simulación histórica libera registros CEC ya conocidos mediante un **reloj de "
+            "simulación**. Sus pronósticos comienzan en ese origen histórico, no hoy. La hora real "
+            "de ejecución no convierte esos datos en nuevas publicaciones. Las mejoras en la "
+            "simulación no demuestran rendimiento ante publicaciones genuinamente nuevas; el "
+            "aprendizaje en vivo requiere datos nuevos validados y una evaluación independiente "
+            "fuera de muestra.",
+        )
+    )
+    st.subheader(
+        tr(
+            "Turn an estimate into a planning question",
+            "Convierta una estimación en una pregunta de planificación",
+        )
+    )
+    st.markdown(
+        tr(
+            "- **Service-center capacity:** if a county's forecast rises, compare staffing and "
+            "center-location scenarios before deciding; consumption does not directly measure "
+            'repair incidents.\n- **Inventory:** compare expected material '
+            'demand and replenishment '
+            "scenarios before committing stock. Operational inputs, incidents, costs and savings in"
+            ' these planning demonstrations are **synthetic assumptions**, not'
+            ' measured outcomes.\n\n'
+            "These outputs are decision support, **not dispatch or purchase instructions**. "
+            "Validate local constraints and real operational data before taking action.",
+            "- **Capacidad de centros de servicio:** si aumenta el pronóstico de un condado, "
+            "compare escenarios de personal y ubicación antes de decidir; el consumo no mide "
+            "directamente los incidentes de reparación.\n- **Inventario:** compare la demanda de "
+            "materiales esperada y escenarios de reposición antes de comprometer existencias. Las "
+            "entradas operativas, incidentes, costos y ahorros de estas demostraciones son "
+            '**supuestos sintéticos**, no resultados medidos.\n\nEstos '
+            'resultados apoyan decisiones: '
+            "**no son instrucciones de despacho ni de compra**. Valide las restricciones locales y "
+            "los datos operativos reales antes de actuar.",
+        )
     )
 
 
@@ -525,7 +613,6 @@ def page_continuous() -> None:
             ),
             width="stretch",
         )
-
 
 
 # --------------------------------------------------------------------------------------
@@ -821,22 +908,64 @@ def page_genie() -> None:
 
 
 PAGES = [
-    st.Page(page_overview, title="Overview", icon=":material/map:", default=True),
-    st.Page(page_explainability, title="Understanding forecasts", icon=":material/info:"),
-    st.Page(page_forecasting, title="Demand forecasting", icon=":material/show_chart:"),
-    st.Page(page_federated, title="Federated learning", icon=":material/hub:"),
-    st.Page(page_continuous, title="Continuous learning", icon=":material/autorenew:"),
     st.Page(
-        page_service_centers, title="Service center planning", icon=":material/home_repair_service:"
+        page_overview,
+        url_path="page_overview",
+        title=tr("Overview", "Resumen"),
+        icon=":material/map:",
+        default=True,
     ),
-    st.Page(page_logistics, title="Materials & logistics", icon=":material/local_shipping:"),
-    st.Page(page_genie, title="Genie assistant", icon=":material/forum:"),
+    st.Page(
+        page_explainability,
+        url_path="page_explainability",
+        title=tr("Understanding forecasts", "Cómo entender los pronósticos"),
+        icon=":material/info:",
+    ),
+    st.Page(
+        page_forecasting,
+        url_path="page_forecasting",
+        title=tr("Demand forecasting", "Pronóstico de demanda"),
+        icon=":material/show_chart:",
+    ),
+    st.Page(
+        page_federated,
+        url_path="page_federated",
+        title=tr("Federated learning", "Aprendizaje federado"),
+        icon=":material/hub:",
+    ),
+    st.Page(
+        page_continuous,
+        url_path="page_continuous",
+        title=tr("Continuous learning", "Aprendizaje continuo"),
+        icon=":material/autorenew:",
+    ),
+    st.Page(
+        page_service_centers,
+        url_path="page_service_centers",
+        title=tr("Service center planning", "Planificación de centros de servicio"),
+        icon=":material/home_repair_service:",
+    ),
+    st.Page(
+        page_logistics,
+        url_path="page_logistics",
+        title=tr("Materials & logistics", "Materiales y logística"),
+        icon=":material/local_shipping:",
+    ),
+    st.Page(
+        page_genie,
+        url_path="page_genie",
+        title=tr("Genie assistant", "Asistente Genie"),
+        icon=":material/forum:",
+    ),
 ]
 with st.sidebar:
     st.markdown("### ⚡ EnergyWise AI")
     st.caption(
-        "Federated demand forecasting, service-center planning and inventory logistics "
-        "for California. "
-        "Research prototype."
+        tr(
+            "Federated demand forecasting, service-center planning and inventory logistics "
+            "for California. Research prototype.",
+            "Pronósticos federados de demanda, planificación de centros de servicio y logística "
+            "de inventario para California. Prototipo de investigación.",
+        )
     )
 st.navigation(PAGES).run()

@@ -5,6 +5,22 @@ predictions only — no training runs in the app. Eight pages: overview map,
 understanding forecasts, demand forecasting, federated learning, continuous learning,
 service-center planning, materials and logistics, and a Genie assistant.
 
+## Presentation locale
+
+The sidebar **Language / Idioma** selector stores `en` or `es` in the session's
+`app_locale` key, defaulting to English. It remains available when configuration
+validation fails. Locale changes do not change page URLs or data/model behavior.
+Only the shell, Understanding forecasts and New data are translated in this slice;
+remaining page translations follow separately.
+
+Use `lib.i18n.tr(english, spanish, **format_values)` at render time for app-owned
+copy and `month_label(datetime_like)` for abbreviated month/year labels. Neither
+helper changes process-global locale. Keep SQL, data/model identifiers, official
+geographic names and service-generated responses untouched. Do not cache localized
+presentation under a locale-independent key. Widgets must keep stable keys and
+canonical option values; translated display functions must not reset selections.
+The language selector itself has fixed bilingual labels and options across reruns.
+
 ## Understanding forecasts
 
 Open **Understanding forecasts** in the sidebar for county/month GWh scope,
