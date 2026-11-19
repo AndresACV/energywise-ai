@@ -76,13 +76,23 @@ def test_stale_admin_environment_cannot_enable_app_mutations():
 
 def test_approval_controls_and_bundle_wiring_are_removed():
     app_source = (ROOT / "app/app.py").read_text(encoding="utf-8")
-    for retired in ("Data update administration", "Approve dataset", "Reject dataset",
-                    "Run approved analysis", "admin."):
+    for retired in (
+        "Data update administration",
+        "Approve dataset",
+        "Reject dataset",
+        "Run approved analysis",
+        "admin.",
+    ):
         assert retired not in app_source
     for path in ("databricks.yml", "resources/app.yml"):
         source = (ROOT / path).read_text(encoding="utf-8")
-        for retired in ("admin_mode", "admin_actor", "continuous_job_id",
-                        "ENERGYWISE_ADMIN_", "ENERGYWISE_CONTINUOUS_JOB_ID"):
+        for retired in (
+            "admin_mode",
+            "admin_actor",
+            "continuous_job_id",
+            "ENERGYWISE_ADMIN_",
+            "ENERGYWISE_CONTINUOUS_JOB_ID",
+        ):
             assert retired not in source
 
 
@@ -213,15 +223,15 @@ def test_genie_wait_is_bounded_and_question_trimmed():
 
 def test_genie_error_is_not_shown_raw():
     reply = genie.ask("q", None, load(), FakeGenie(message(error="secret internal trace")))
-    assert "secret internal trace" not in reply.text
-    assert reply.text
+    assert "secret internal trace" not in genie.reply_text(reply)
+    assert genie.reply_text(reply)
 
 
 def test_genie_result_table_is_bounded():
     cfg = load(ENERGYWISE_MAX_ROWS="3")
     reply = genie.ask("q", None, cfg, FakeGenie(message(query=True), rows=[[i] for i in range(9)]))
     assert len(reply.table) == 3
-    assert "first 3 rows" in reply.text
+    assert "first 3 rows" in genie.reply_text(reply)
 
 
 def test_history_keeps_only_the_most_recent_turns():
@@ -250,3 +260,22 @@ def test_unconfigured_app_stops_before_any_remote_call(monkeypatch):
 def test_browser_never_receives_tracebacks():
     config = tomllib.loads((ROOT / "app/.streamlit/config.toml").read_text(encoding="utf-8"))
     assert config["client"]["showErrorDetails"] == "none"
+
+
+def test_genie_stored_notices_follow_current_locale(monkeypatch):
+    from lib import i18n
+
+    monkeypatch.setattr(i18n, "locale", lambda: "en")
+    error = genie.ask("q", None, load(), FakeGenie(message(error="private")))
+    limited = genie.ask(
+        "q",
+        None,
+        load(ENERGYWISE_MAX_ROWS="3"),
+        FakeGenie(message(query=True), rows=[[i] for i in range(9)]),
+    )
+    assert "could not answer" in genie.reply_text(error)
+    assert "first 3 rows" in genie.reply_text(limited)
+    monkeypatch.setattr(i18n, "locale", lambda: "es")
+    assert "no pudo responder" in genie.reply_text(error)
+    assert "primeras 3 filas" in genie.reply_text(limited)
+    assert "private" not in genie.reply_text(error)

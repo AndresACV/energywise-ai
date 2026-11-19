@@ -49,6 +49,100 @@ def model_label(value: str) -> str:
     return tr(MODEL_LABELS.get(value, value), _MODEL_ES.get(value, value))
 
 
+_OPERATION_LABELS = {
+    "tick": "Paso",
+    "sim_clock": "Reloj de simulación",
+    "wall_clock_utc": "Hora real (UTC)",
+    "new_months": "Meses nuevos",
+    "retrained": "Reentrenado",
+    "candidate_version": "Versión candidata",
+    "candidate_smape": "sMAPE del candidato",
+    "champion_smape": "sMAPE del modelo vigente",
+    "seasonal_naive_smape": "sMAPE ingenuo estacional",
+    "promoted": "Promovido",
+    "champion_version_after": "Versión vigente posterior",
+    "reason": "Motivo",
+    "data_update_id": "ID de actualización",
+    "rank": "Posición",
+    "center_id": "ID del centro",
+    "county_name": "Condado",
+    "score": "Puntuación",
+    "selected": "Seleccionado",
+    "nearest_existing_km": "Centro existente más cercano (km)",
+    "incidents_in_radius": "Incidentes en el radio",
+    "forecast_growth_pct": "Crecimiento previsto (%)",
+    "metric": "Métrica",
+    "baseline": "Base",
+    "optimized": "Optimizado",
+    "estimated_savings": "Ahorro estimado",
+    "unit": "Unidad",
+    "warehouse_id": "ID del almacén",
+    "material_id": "ID del material",
+    "material_name": "Material",
+    "criticality": "Criticidad",
+    "forecast_horizon_units": "Unidades previstas",
+    "on_hand_units": "Unidades disponibles",
+    "target_stock_units": "Inventario objetivo (unidades)",
+    "shortage_units": "Unidades faltantes",
+    "overstock_units": "Unidades excedentes",
+    "recommended_order_units": "Unidades de pedido recomendadas",
+    "estimated_inventory_savings": "Ahorro de inventario estimado",
+    "status": "Estado",
+    "period_month": "Mes",
+    "expected_jobs": "Trabajos previstos",
+    "crew_hours": "Horas de equipo",
+    "recommended_crews_per_day": "Equipos recomendados por día",
+    "recommended_trucks_per_day": "Camiones recomendados por día",
+    "forecast_units": "Unidades previstas",
+    "baseline_transport_cost": "Costo base de transporte",
+    "optimized_transport_cost": "Costo optimizado de transporte",
+    "forecast_demand": "Demanda prevista",
+    "demand_growth": "Crecimiento de demanda",
+    "incident_frequency": "Frecuencia de incidentes",
+    "incident_severity": "Gravedad de incidentes",
+    "coverage_gap": "Brecha de cobertura",
+    "capacity_pressure": "Presión de capacidad",
+    "SHORTAGE_RISK": "Riesgo de faltantes",
+    "OVERSTOCK": "Exceso de inventario",
+    "BALANCED": "Equilibrado",
+    "high": "Alta",
+    "medium": "Media",
+    "low": "Baja",
+    "units": "unidades",
+    "total_cost": "Costo total",
+    "truckloads": "Cargas de camión",
+    "on_time_material_coverage_pct": "Cobertura oportuna de materiales (%)",
+    "forecast_material_units": "Unidades de materiales previstas",
+    "inventory_cost": "Costo de inventario",
+    "purchase_cost": "Costo de compra",
+    "holding_cost": "Costo de almacenamiento",
+    "transport_cost": "Costo de transporte",
+    "workforce_cost": "Costo de personal",
+}
+
+
+def value_label(value: str) -> str:
+    """Translate known operational enums; unknown/native values remain intact."""
+    if locale() != "es":
+        return value
+    if value == "no existing champion":
+        return "sin modelo vigente"
+    if value.startswith("candidate sMAPE "):
+        return (
+            value.replace("candidate sMAPE", "sMAPE del candidato")
+            .replace("threshold", "umbral")
+            .replace("champion kept", "se conserva el modelo vigente")
+            .replace("champion", "modelo vigente")
+        )
+    if value.startswith("only ") and value.endswith(": no retraining"):
+        return (
+            value.replace("only ", "solo ")
+            .replace("new month(s)", "meses nuevos")
+            .replace("no retraining", "sin reentrenamiento")
+        )
+    return _OPERATION_LABELS.get(value, value)
+
+
 def presentation_table(frame: pd.DataFrame) -> pd.DataFrame:
     """Return localized headings on a copy, including multi-level aggregate headings."""
     labels = {
@@ -69,7 +163,19 @@ def presentation_table(frame: pd.DataFrame) -> pd.DataFrame:
     }
     if locale() != "es":
         return frame.copy()
-    result = frame.rename(columns=labels)
+    result = frame.copy()
+    for column in ("status", "criticality", "metric", "unit", "reason"):
+        if column in result:
+            result[column] = result[column].map(
+                lambda value: value_label(value) if isinstance(value, str) else value
+            )
+    if "period_month" in result:
+        from lib.i18n import month_label
+
+        result["period_month"] = result["period_month"].map(
+            lambda value: month_label(pd.Timestamp(value))
+        )
+    result = result.rename(columns={**labels, **_OPERATION_LABELS})
     result.index = result.index.rename(labels.get(result.index.name, result.index.name))
     return result
 
@@ -359,7 +465,7 @@ def scenario_map(
         coverage,
         geojson,
         "avg_response_min",
-        "Avg response (min)",
+        tr("Avg response (min)", "Respuesta media (min)"),
         log_scale=False,
         scale=COVERAGE_SCALE,
         title=title,
@@ -370,15 +476,20 @@ def scenario_map(
                 lat=incidents["lat"],
                 lon=incidents["lon"],
                 mode="markers",
-                name="Incidents (sample)",
+                name=tr("Incidents (sample)", "Incidentes (muestra)"),
                 marker={"size": 3, "color": "#94A3B8", "opacity": 0.35},
                 hoverinfo="skip",
             )
         )
     styles = {
-        "existing": ("Existing center", "#475569", "square", 9),
-        "candidate": ("Candidate site", "#C4B5FD", "circle-open", 8),
-        "selected": ("Recommended new center", "#16A34A", "star", 15),
+        "existing": (tr("Existing center", "Centro existente"), "#475569", "square", 9),
+        "candidate": (tr("Candidate site", "Sitio candidato"), "#C4B5FD", "circle-open", 8),
+        "selected": (
+            tr("Recommended new center", "Nuevo centro recomendado"),
+            "#16A34A",
+            "star",
+            15,
+        ),
     }
     for kind, (name, color, symbol, size) in styles.items():
         sub = centers[centers["marker_kind"] == kind]
@@ -408,10 +519,22 @@ def contribution_bars(rec: pd.Series, factors: list[str]) -> go.Figure:
     fig = go.Figure(
         go.Bar(
             x=vals,
-            y=[f.replace("_", " ") for f in factors],
+            y=[tr(f.replace("_", " "), _OPERATION_LABELS.get(f, f)) for f in factors],
             orientation="h",
+            hovertemplate="%{y}: %{x:.3f}<extra></extra>",
             marker_color=[BLUE, TEAL, LAVENDER, PEACH, GREEN, GRAY][: len(factors)],
         )
     )
-    fig.update_xaxes(title_text="Weighted contribution to score")
-    return layout(fig, f"Why {rec['center_id']} ({rec['county_name'].title()})", height=320)
+    fig.update_xaxes(
+        title_text=tr("Weighted contribution to score", "Contribución ponderada a la puntuación")
+    )
+    return layout(
+        fig,
+        tr(
+            "Why {center} ({county})",
+            "Motivos: {center} ({county})",
+            center=rec["center_id"],
+            county=rec["county_name"].title(),
+        ),
+        height=320,
+    )

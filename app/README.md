@@ -91,3 +91,17 @@ the displayed window and sample count. Lower error is better; the seasonal
 reference repeats the same month last year. Failed attempts are not acknowledgements:
 this is the last recorded success, not live job health. Ledger-write failures stay
 retryable and may result in another audit run. Cached reads may lag by 15 minutes.
+
+
+## Bilingual operational presentation
+
+Historical replay, service-center planning, logistics and Genie use the session's
+English/Spanish selector. Translations apply only to display copies and stable
+widget IDs retain native scenario, inventory and candidate selections. The
+Spanish candidate explanation summarizes the stored rank, score and leading
+weighted factors; stored analytical text and data remain unchanged.
+
+Built-in Genie questions have explicit English/Spanish aliases to the same fixed
+fallback SQL. Switching language re-renders app-owned fallback chrome without
+executing history again; prior question text, service-generated answers, SQL and
+native result columns stay verbatim. Unknown operational values are shown as-is.

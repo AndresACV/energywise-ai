@@ -16,6 +16,7 @@ import pandas as pd
 from databricks.sdk import WorkspaceClient
 
 from lib.data import _config, fq, query, settings
+from lib.i18n import tr
 from lib.settings import Settings
 
 EXAMPLE_QUESTIONS: tuple[str, ...] = (
@@ -25,6 +26,21 @@ EXAMPLE_QUESTIONS: tuple[str, ...] = (
     "Which simulated service center configuration provides better coverage?",
     "What is the estimated improvement in response time under the proposed scenario?",
 )
+
+
+EXAMPLE_QUESTIONS_ES: tuple[str, ...] = (
+    "¿Qué región tiene el mayor consumo histórico de electricidad?",
+    "¿Qué regiones tienen un aumento previsto de demanda?",
+    "¿Cómo se compara el modelo federado con los modelos regionales entrenados de forma "
+    "independiente?",
+    "¿Qué configuración simulada de centros de servicio ofrece mejor cobertura?",
+    "¿Cuál es la mejora estimada del tiempo de respuesta en el escenario propuesto?",
+)
+
+
+def example_label(question: str) -> str:
+    """Display translated built-ins while retaining their canonical query identity."""
+    return tr(question, EXAMPLE_QUESTIONS_ES[EXAMPLE_QUESTIONS.index(question)])
 
 
 def fallback_sql() -> dict[str, str]:
@@ -65,6 +81,8 @@ class GenieReply:
     conversation_id: str | None = None
     source: str = "genie"  # 'genie' | 'fallback'
     suggestions: list[str] = field(default_factory=list)
+    service_error: bool = False
+    shown_row_limit: int | None = None
 
 
 def space_id() -> str | None:
@@ -74,9 +92,15 @@ def space_id() -> str | None:
 def clean_question(question: str, cfg: Settings) -> str:
     question = question.strip()
     if not question:
-        raise ValueError("Question is empty")
+        raise ValueError(tr("Question is empty", "La pregunta está vacía"))
     if len(question) > cfg.max_question_chars:
-        raise ValueError(f"Questions are limited to {cfg.max_question_chars} characters")
+        raise ValueError(
+            tr(
+                "Questions are limited to {limit} characters",
+                "Las preguntas tienen un límite de {limit} caracteres",
+                limit=cfg.max_question_chars,
+            )
+        )
     return question
 
 
@@ -105,7 +129,7 @@ def ask(
     reply = GenieReply(conversation_id=msg.conversation_id)
     if msg.error:
         # Raw Genie errors can include internal details; show a generic message only.
-        reply.text = "Genie could not answer this question. Try rephrasing it."
+        reply.service_error = True
     for att in msg.attachments or []:
         if att.text and att.text.content:
             reply.text += att.text.content
@@ -124,18 +148,60 @@ def ask(
                 rows = sr.result.data_array or []
                 reply.table = pd.DataFrame(rows[: cfg.max_rows], columns=cols)
                 if len(rows) > cfg.max_rows:
-                    reply.text += f"\n\nShowing only the first {cfg.max_rows} rows of the result."
+                    reply.shown_row_limit = cfg.max_rows
     return reply
 
 
 def fallback(question: str) -> GenieReply | None:
-    stmt = fallback_sql().get(question)
+    aliases = dict(zip(EXAMPLE_QUESTIONS_ES, EXAMPLE_QUESTIONS, strict=True))
+    stmt = fallback_sql().get(aliases.get(question, question))
     if stmt is None:
         return None
     return GenieReply(
-        text="Genie is unavailable, so this answer comes from a fixed, pre-written query "
-        "over the curated Gold views.",
+        text=tr(
+            "Genie is unavailable, so this answer comes from a fixed, pre-written query "
+            "over the curated Gold views.",
+            "Genie no está disponible; esta respuesta proviene de una consulta fija "
+            "predefinida sobre las vistas Gold preparadas.",
+        ),
         sql=" ".join(stmt.split()),
         table=query(stmt),
         source="fallback",
+    )
+
+
+def reply_text(reply: GenieReply) -> str:
+    """Render app-owned notices in the current locale; preserve service text."""
+    if reply.source != "fallback":
+        parts = []
+        if reply.service_error:
+            parts.append(
+                tr(
+                    "Genie could not answer this question. Try rephrasing it.",
+                    "Genie no pudo responder esta pregunta. Intente reformularla.",
+                )
+            )
+        if reply.text:
+            parts.append(reply.text)
+        if reply.shown_row_limit is not None:
+            parts.append(
+                tr(
+                    "Showing only the first {limit} rows of the result.",
+                    "Solo se muestran las primeras {limit} filas del resultado.",
+                    limit=reply.shown_row_limit,
+                )
+            )
+        return "\n\n".join(parts)
+    if reply.sql:
+        return tr(
+            "Genie is unavailable, so this answer comes from a fixed, pre-written query "
+            "over the curated Gold views.",
+            "Genie no está disponible; esta respuesta proviene de una consulta fija "
+            "predefinida sobre las vistas Gold preparadas.",
+        )
+    return tr(
+        "Genie is unavailable, and fallback answers exist only for the example "
+        "questions. No answer was generated.",
+        "Genie no está disponible y solo existen respuestas alternativas para las "
+        "preguntas de ejemplo. No se generó ninguna respuesta.",
     )

@@ -338,8 +338,8 @@ def page_explainability() -> None:
             "convierten a GWh. Las entradas incluyen consumo de hace **1, 2, 3, 6, 12, 13 y 24** "
             "meses, cambios interanuales rezagados, promedios móviles de 3 y 12 meses y señales "
             "seno/coseno del mes calendario. El escalado usa solo datos de entrenamiento; no se "
-            'usan variables meteorológicas ni precios.\n\nLos modelos MLP '
-            'locales (redes neuronales '
+            "usan variables meteorológicas ni precios.\n\nLos modelos MLP "
+            "locales (redes neuronales "
             "pequeñas) se entrenan por región; el MLP centralizado agrupa los datos. El MLP "
             "federado combina los pesos de cinco clientes regionales mediante FedAvg; una variante "
             "ajustada adapta esos pesos a cada región. Es una simulación en un solo clúster, no una"
@@ -369,8 +369,8 @@ def page_explainability() -> None:
             "resultados de prueba de **2023–2024**. Sus predicciones de un paso usan meses previos "
             "observados. Un pronóstico de 1–12 meses es recursivo: las predicciones anteriores se "
             "convierten en entradas, por lo que las métricas de un paso no establecen la precisión "
-            'a 12 meses.\n\n**MAE** es el error absoluto promedio en GWh; '
-            '**RMSE** penaliza más los '
+            "a 12 meses.\n\n**MAE** es el error absoluto promedio en GWh; "
+            "**RMSE** penaliza más los "
             "errores grandes. **sMAPE** compara el error con las magnitudes reales y predichas como"
             " porcentaje; **WAPE** divide el error absoluto total por el consumo real total. En "
             "todos los casos, un valor menor es mejor. Los errores en GWh y WAPE dan más peso a "
@@ -410,11 +410,11 @@ def page_explainability() -> None:
         tr(
             "- **Service-center capacity:** if a county's forecast rises, compare staffing and "
             "center-location scenarios before deciding; consumption does not directly measure "
-            'repair incidents.\n- **Inventory:** compare expected material '
-            'demand and replenishment '
+            "repair incidents.\n- **Inventory:** compare expected material "
+            "demand and replenishment "
             "scenarios before committing stock. Operational inputs, incidents, costs and savings in"
-            ' these planning demonstrations are **synthetic assumptions**, not'
-            ' measured outcomes.\n\n'
+            " these planning demonstrations are **synthetic assumptions**, not"
+            " measured outcomes.\n\n"
             "These outputs are decision support, **not dispatch or purchase instructions**. "
             "Validate local constraints and real operational data before taking action.",
             "- **Capacidad de centros de servicio:** si aumenta el pronóstico de un condado, "
@@ -422,8 +422,8 @@ def page_explainability() -> None:
             "directamente los incidentes de reparación.\n- **Inventario:** compare la demanda de "
             "materiales esperada y escenarios de reposición antes de comprometer existencias. Las "
             "entradas operativas, incidentes, costos y ahorros de estas demostraciones son "
-            '**supuestos sintéticos**, no resultados medidos.\n\nEstos '
-            'resultados apoyan decisiones: '
+            "**supuestos sintéticos**, no resultados medidos.\n\nEstos "
+            "resultados apoyan decisiones: "
             "**no son instrucciones de despacho ni de compra**. Valide las restricciones locales y "
             "los datos operativos reales antes de actuar.",
         )
@@ -675,16 +675,25 @@ def page_federated() -> None:
 
 # --------------------------------------------------------------------------------------
 def page_continuous() -> None:
-    st.title("Continuous learning")
+    st.title(tr("Continuous learning", "Aprendizaje continuo"))
     live_learning.render()
-    st.subheader("Historical replay")
+    st.subheader(tr("Historical replay", "Reproducción histórica"))
     note(
-        "Stored historical replay results (separate from automatic New data audits): "
-        "each tick releases the next 3 months of real CEC data "
-        "(<b>simulation clock</b>), ingests them into Delta, retrains a federated candidate, and "
-        "promotes it only if it beats the current champion on the same recent window. "
-        "Wall-clock time is shown separately. The replay job remains paused with its existing "
-        "CLI approval safeguard; this page only reads stored results."
+        tr(
+            "Stored historical replay results (separate from automatic New data audits): each "
+            "tick releases the next 3 months of real CEC data (<b>simulation clock</b>), "
+            "ingests them into Delta, retrains a federated candidate, and promotes it only if "
+            "it beats the current champion on the same recent window. Wall-clock time is shown"
+            " separately. The replay job remains paused with its existing CLI approval "
+            "safeguard; this page only reads stored results.",
+            "Resultados almacenados de reproducción histórica (separados de las auditorías "
+            "automáticas de Nuevos datos): cada paso libera los siguientes 3 meses de datos "
+            "reales de CEC (<b>reloj de simulación</b>), los incorpora a Delta, reentrena un "
+            "candidato federado y lo promueve solo si supera al modelo vigente en la misma "
+            "ventana reciente. La hora real se muestra por separado. El trabajo de "
+            "reproducción permanece pausado con su protección de aprobación por CLI; esta "
+            "página solo lee resultados almacenados.",
+        )
     )
     promos = try_table("gold_model_promotions")
     live = live_forecasts()
@@ -693,34 +702,55 @@ def page_continuous() -> None:
         return
     promos = promos.sort_values("tick")
     learning_cols = [
-        "tick", "sim_clock", "wall_clock_utc", "new_months", "retrained",
-        "candidate_version", "candidate_smape", "champion_smape", "seasonal_naive_smape",
-        "promoted", "champion_version_after", "reason",
+        "tick",
+        "sim_clock",
+        "wall_clock_utc",
+        "new_months",
+        "retrained",
+        "candidate_version",
+        "candidate_smape",
+        "champion_smape",
+        "seasonal_naive_smape",
+        "promoted",
+        "champion_version_after",
+        "reason",
     ]
     if "data_update_id" in promos:
         learning_cols.insert(-1, "data_update_id")
     view = promos[learning_cols]
     k1, k2, k3 = st.columns(3)
-    k1.metric("Simulation clock", f"{pd.Timestamp(promos.sim_clock.max()):%b %Y}")
+    k1.metric(
+        tr("Simulation clock", "Reloj de simulación"),
+        month_label(pd.Timestamp(promos.sim_clock.max())),
+    )
     k2.metric(
-        "Candidates trained / promoted",
+        tr("Candidates trained / promoted", "Candidatos entrenados / promovidos"),
         f"{int(promos.retrained.sum())} / {int(promos.promoted.sum())}",
     )
-    k3.metric("Current champion", f"v{int(promos.champion_version_after.dropna().iloc[-1])}")
+    k3.metric(
+        tr("Current champion", "Modelo vigente"),
+        f"v{int(promos.champion_version_after.dropna().iloc[-1])}",
+    )
 
     import plotly.graph_objects as go
 
     fig = go.Figure()
     for col, name, color in (
-        ("candidate_smape", "Candidate", charts.BLUE),
-        ("champion_smape", "Champion (same window)", charts.LAVENDER),
-        ("seasonal_naive_smape", "Seasonal naive", charts.GRAY),
+        ("candidate_smape", tr("Candidate", "Candidato"), charts.BLUE),
+        (
+            "champion_smape",
+            tr("Champion (same window)", "Modelo vigente (misma ventana)"),
+            charts.LAVENDER,
+        ),
+        ("seasonal_naive_smape", tr("Seasonal naive", "Ingenuo estacional"), charts.GRAY),
     ):
         fig.add_trace(
             go.Scatter(
                 x=promos.sim_clock,
                 y=promos[col],
                 name=name,
+                hovertemplate=tr("Month", "Mes")
+                + ": %{x|%m/%Y}<br>sMAPE: %{y}<extra>%{fullData.name}</extra>",
                 mode="lines+markers",
                 line={"color": color},
             )
@@ -731,24 +761,51 @@ def page_continuous() -> None:
             x=pr.sim_clock,
             y=pr.candidate_smape,
             mode="markers",
-            name="Promoted",
+            name=tr("Promoted", "Promovido"),
             marker={"size": 14, "symbol": "star", "color": charts.GREEN},
         )
     )
-    fig.update_xaxes(title_text="Simulation clock (data month)")
-    fig.update_yaxes(title_text="sMAPE % on most recent 12 months")
-    st.plotly_chart(charts.layout(fig, "Candidate vs champion at each tick"), width="stretch")
-    st.dataframe(view, hide_index=True, width="stretch")
+    fig.update_traces(
+        hovertemplate=tr("Month", "Mes")
+        + ": %{x|%m/%Y}<br>sMAPE: %{y}<extra>%{fullData.name}</extra>"
+    )
+    fig.update_xaxes(
+        title_text=tr("Simulation clock (data month)", "Reloj de simulación (mes de datos)"),
+        tickformat="%m/%Y",
+    )
+    fig.update_yaxes(
+        title_text=tr("sMAPE % on most recent 12 months", "sMAPE % de los últimos 12 meses")
+    )
+    st.plotly_chart(
+        charts.layout(
+            fig,
+            tr(
+                "Candidate vs champion at each tick",
+                "Candidato frente al modelo vigente en cada paso",
+            ),
+        ),
+        width="stretch",
+    )
+    st.dataframe(charts.presentation_table(view), hide_index=True, width="stretch")
 
     if live is not None:
         gold = consumption()
-        st.subheader("Published champion forecasts vs actuals that arrived later")
+        st.subheader(
+            tr(
+                "Published champion forecasts vs actuals that arrived later",
+                "Pronósticos publicados del modelo vigente frente a datos reales posteriores",
+            )
+        )
         clocks = sorted(live.sim_clock.unique())
         pick = st.select_slider(
-            "Forecast published at simulation clock",
+            tr(
+                "Forecast published at simulation clock",
+                "Pronóstico publicado en el reloj de simulación",
+            ),
             clocks,
             value=clocks[max(0, len(clocks) - 4)],
-            format_func=lambda t: f"{pd.Timestamp(t):%b %Y}",
+            format_func=lambda t: month_label(pd.Timestamp(t)),
+            key="replay_clock",
         )
         f = live[live.sim_clock == pick].groupby("period_month", as_index=False).predicted_gwh.sum()
         hist = gold.groupby("period_month", as_index=False).total_gwh.sum()
@@ -757,7 +814,11 @@ def page_continuous() -> None:
             charts.history_forecast_lines(
                 hist.rename(columns={"total_gwh": "value"}),
                 f.assign(model="federated_champion").rename(columns={"predicted_gwh": "value"}),
-                title="Statewide: actuals (solid) vs forecast published at the selected clock",
+                title=tr(
+                    "Statewide: actuals (solid) vs forecast published at the selected clock",
+                    "Estatal: datos reales (línea continua) frente al pronóstico publicado en "
+                    "el momento seleccionado",
+                ),
             ),
             width="stretch",
         )
@@ -765,12 +826,21 @@ def page_continuous() -> None:
 
 # --------------------------------------------------------------------------------------
 def page_service_centers() -> None:
-    st.title("Service center planning")
+    st.title(tr("Service center planning", "Planificación de centros de servicio"))
     note(
-        "<b>All operational data on this page is synthetic</b> (seeded simulation): service "
-        "centers, crews, incidents and response times are not real utility data. Travel time is a "
-        "straight-line distance approximation (x1.3 detour, 60 km/h), not a road network. Demand "
-        "forecasts are real model outputs, used as one of several weighted planning factors.",
+        tr(
+            "<b>All operational data on this page is synthetic</b> (seeded simulation): "
+            "service centers, crews, incidents and response times are not real utility data. "
+            "Travel time is a straight-line distance approximation (x1.3 detour, 60 km/h), not"
+            " a road network. Demand forecasts are real model outputs, used as one of several "
+            "weighted planning factors.",
+            "<b>Todos los datos operativos de esta página son sintéticos</b> (simulación con "
+            "semilla fija): los centros, equipos, incidentes y tiempos de respuesta no son "
+            "datos reales de una empresa eléctrica. El tiempo de viaje aproxima la distancia "
+            "en línea recta (desvío x1.3, 60 km/h), no una red vial. Los pronósticos de "
+            "demanda son resultados reales del modelo, usados como uno de varios factores "
+            "ponderados de planificación.",
+        ),
         "synthetic",
     )
     comp = try_table("gold_scenario_comparison")
@@ -781,11 +851,18 @@ def page_service_centers() -> None:
         missing("gold_scenario_comparison", "energywise-optimize-service-centers")
         return
     labels = {
-        "baseline_static": "Baseline (static)",
-        "sites_only": "New sites only",
-        "forecast_informed": "Forecast-informed",
+        "baseline_static": tr("Baseline (static)", "Base (estático)"),
+        "sites_only": tr("New sites only", "Solo sitios nuevos"),
+        "forecast_informed": tr("Forecast-informed", "Basado en pronósticos"),
     }
-    scenario = st.radio("Scenario", list(labels), index=2, horizontal=True, format_func=labels.get)
+    scenario = st.radio(
+        tr("Scenario", "Escenario"),
+        list(labels),
+        index=2,
+        horizontal=True,
+        format_func=labels.get,
+        key="planning_scenario",
+    )
     wide = comp.pivot_table(index="metric", columns="scenario", values="value")
 
     def kpi(col, metric, label, fmt, better="lower"):
@@ -799,11 +876,27 @@ def page_service_centers() -> None:
         )
 
     k = st.columns(5)
-    kpi(k[0], "avg_response_min", "Avg response", "{:,.0f} min")
-    kpi(k[1], "pct_within_threshold", "Within 90 min", "{:.1f}%", better="higher")
-    kpi(k[2], "total_dispatch_distance_km", "Dispatch distance", "{:,.0f} km")
-    kpi(k[3], "capacity_utilization_max", "Peak utilization", "{:.2f}")
-    kpi(k[4], "n_underserved_counties", "Underserved counties", "{:.0f}")
+    kpi(k[0], "avg_response_min", tr("Avg response", "Respuesta media"), "{:,.0f} min")
+    kpi(
+        k[1],
+        "pct_within_threshold",
+        tr("Within 90 min", "Dentro de 90 min"),
+        "{:.1f}%",
+        better="higher",
+    )
+    kpi(
+        k[2],
+        "total_dispatch_distance_km",
+        tr("Dispatch distance", "Distancia de despacho"),
+        "{:,.0f} km",
+    )
+    kpi(k[3], "capacity_utilization_max", tr("Peak utilization", "Utilización máxima"), "{:.2f}")
+    kpi(
+        k[4],
+        "n_underserved_counties",
+        tr("Underserved counties", "Condados con cobertura insuficiente"),
+        "{:.0f}",
+    )
 
     c = centers.copy()
     c["marker_kind"] = "candidate"
@@ -814,7 +907,11 @@ def page_service_centers() -> None:
         + " - "
         + c.county_name.str.title()
         + c.marker_kind.map(
-            {"existing": " (existing)", "candidate": " (candidate)", "selected": " (recommended)"}
+            {
+                "existing": tr(" (existing)", " (existente)"),
+                "candidate": tr(" (candidate)", " (candidato)"),
+                "selected": tr(" (recommended)", " (recomendado)"),
+            }
         )
     )
     incidents = try_table(
@@ -826,12 +923,16 @@ def page_service_centers() -> None:
             county_geojson(),
             c,
             incidents,
-            title=f"{labels[scenario]}: simulated response time by county",
+            title=tr(
+                "{scenario}: simulated response time by county",
+                "{scenario}: tiempo de respuesta simulado por condado",
+                scenario=labels[scenario],
+            ),
         ),
         width="stretch",
     )
 
-    st.subheader("Candidate site recommendations")
+    st.subheader(tr("Candidate site recommendations", "Recomendaciones de sitios candidatos"))
     factors = [
         "forecast_demand",
         "demand_growth",
@@ -854,10 +955,13 @@ def page_service_centers() -> None:
         ]
     ].copy()
     table["county_name"] = table.county_name.str.title()
-    st.dataframe(table.round(3), hide_index=True, width="stretch", height=280)
+    st.dataframe(
+        charts.presentation_table(table.round(3)), hide_index=True, width="stretch", height=280
+    )
     pick = st.selectbox(
-        "Explain a candidate",
+        tr("Explain a candidate", "Explicar un candidato"),
         r.center_id,
+        key="service_candidate",
         format_func=lambda cid: (
             f"{cid} - {r.set_index('center_id').loc[cid, 'county_name'].title()}"
         ),
@@ -868,17 +972,45 @@ def page_service_centers() -> None:
     with left:
         st.plotly_chart(charts.contribution_bars(rec, factors), width="stretch")
     with right:
-        st.markdown(f"**Explanation**\n\n{rec['explanation']}")
-        st.caption(f"Forecast source: {rec['forecast_source']}")
+        st.markdown(tr("**Explanation**", "**Explicación**"))
+        st.markdown(
+            tr(
+                "{explanation}",
+                "Posición {rank}, puntuación {score:.2f}. Factores principales: {factors}.",
+                explanation=rec["explanation"],
+                rank=int(rec["rank"]),
+                score=float(rec["score"]),
+                factors=", ".join(
+                    charts.value_label(factor)
+                    for factor in sorted(factors, key=lambda factor: -rec[f"contrib_{factor}"])[:3]
+                    if rec[f"contrib_{factor}"] > 0
+                )
+                or tr("none above the minimum", "ninguno por encima del mínimo"),
+            )
+        )
+        st.caption(
+            tr(
+                "Forecast source: {source}",
+                "Fuente del pronóstico: {source}",
+                source=rec["forecast_source"],
+            )
+        )
 
 
 # --------------------------------------------------------------------------------------
 def page_logistics() -> None:
-    st.title("Materials & logistics")
+    st.title(tr("Materials & logistics", "Materiales y logística"))
     note(
-        "Forecast-informed prototype for work demand, material replenishment and field logistics. "
-        "Inventory, work types, warehouses and fleet movements are synthetic until operational "
-        "data is connected. Savings are estimates, not approved purchase or dispatch orders.",
+        tr(
+            "Forecast-informed prototype for work demand, material replenishment and field "
+            "logistics. Inventory, work types, warehouses and fleet movements are synthetic "
+            "until operational data is connected. Savings are estimates, not approved purchase"
+            " or dispatch orders.",
+            "Prototipo basado en pronósticos para demanda de trabajo, reposición de materiales"
+            " y logística de campo. El inventario, los tipos de trabajo, almacenes y "
+            "movimientos de flota son sintéticos hasta conectar datos operativos. Los ahorros "
+            "son estimaciones, no órdenes de compra ni de despacho aprobadas.",
+        ),
         "synthetic",
     )
     comparison = try_table("gold_logistics_scenario_comparison")
@@ -896,31 +1028,48 @@ def page_logistics() -> None:
         return float(metrics.loc[metric, column]) if metric in metrics.index else 0.0
 
     k = st.columns(5)
-    k[0].metric("Estimated savings", f"${value('total_cost', 'estimated_savings'):,.0f}")
-    k[1].metric("Shortage risk", f"{value('shortage_units', 'baseline'):,.0f} units")
-    k[2].metric("Overstock", f"{value('overstock_units', 'baseline'):,.0f} units")
+    k[0].metric(
+        tr("Estimated savings", "Ahorro estimado"),
+        f"${value('total_cost', 'estimated_savings'):,.0f}",
+    )
+    k[1].metric(
+        tr("Shortage risk", "Riesgo de faltantes"),
+        tr(
+            "{value:,.0f} units", "{value:,.0f} unidades", value=value("shortage_units", "baseline")
+        ),
+    )
+    k[2].metric(
+        tr("Overstock", "Exceso de inventario"),
+        tr(
+            "{value:,.0f} units",
+            "{value:,.0f} unidades",
+            value=value("overstock_units", "baseline"),
+        ),
+    )
     k[3].metric(
-        "Material coverage",
+        tr("Material coverage", "Cobertura de materiales"),
         f"{value('on_time_material_coverage_pct', 'optimized'):.1f}%",
     )
     k[4].metric(
-        "Truckloads",
+        tr("Truckloads", "Cargas de camión"),
         f"{value('truckloads', 'optimized'):,.0f}",
         f"{value('truckloads', 'optimized') - value('truckloads', 'baseline'):+,.0f}",
         delta_color="inverse",
     )
 
-    st.subheader("Baseline vs. forecast-informed plan")
-    display = comparison[
-        ["metric", "baseline", "optimized", "estimated_savings", "unit"]
-    ].copy()
-    st.dataframe(display.round(2), hide_index=True, width="stretch")
+    st.subheader(
+        tr("Baseline vs. forecast-informed plan", "Plan base frente al plan basado en pronósticos")
+    )
+    display = comparison[["metric", "baseline", "optimized", "estimated_savings", "unit"]].copy()
+    st.dataframe(charts.presentation_table(display.round(2)), hide_index=True, width="stretch")
 
-    st.subheader("Inventory recommendations")
+    st.subheader(tr("Inventory recommendations", "Recomendaciones de inventario"))
     status = st.multiselect(
-        "Inventory status",
+        tr("Inventory status", "Estado del inventario"),
         sorted(inventory.status.dropna().unique()),
         default=sorted(inventory.status.dropna().unique()),
+        format_func=charts.value_label,
+        key="inventory_status",
     )
     inv = inventory[inventory.status.isin(status)].copy()
     inv = inv.sort_values(["status", "estimated_inventory_savings"], ascending=[True, False])
@@ -938,38 +1087,57 @@ def page_logistics() -> None:
         "estimated_inventory_savings",
         "status",
     ]
-    st.dataframe(inv[inv_cols].round(2), hide_index=True, width="stretch", height=360)
+    st.dataframe(
+        charts.presentation_table(inv[inv_cols].round(2)),
+        hide_index=True,
+        width="stretch",
+        height=360,
+    )
 
     left, right = st.columns(2)
     with left:
-        st.subheader("Recommended workforce by location")
+        st.subheader(tr("Recommended workforce by location", "Personal recomendado por ubicación"))
         if workforce is not None and not workforce.empty:
             wf = workforce.sort_values(
                 ["period_month", "recommended_crews_per_day"], ascending=[False, False]
             ).head(40)
             st.dataframe(
-                wf[
-                    [
-                        "county_name",
-                        "period_month",
-                        "expected_jobs",
-                        "crew_hours",
-                        "recommended_crews_per_day",
-                        "recommended_trucks_per_day",
-                    ]
-                ].round(2),
+                charts.presentation_table(
+                    wf[
+                        [
+                            "county_name",
+                            "period_month",
+                            "expected_jobs",
+                            "crew_hours",
+                            "recommended_crews_per_day",
+                            "recommended_trucks_per_day",
+                        ]
+                    ].round(2)
+                ),
                 hide_index=True,
                 width="stretch",
                 height=320,
             )
         else:
-            st.info("Workforce recommendations are not available yet.")
+            st.info(
+                tr(
+                    "Workforce recommendations are not available yet.",
+                    "Las recomendaciones de personal aún no están disponibles.",
+                )
+            )
     with right:
-        st.subheader("Material movement")
+        st.subheader(tr("Material movement", "Movimiento de materiales"))
         if fleet is not None and not fleet.empty:
             trucks = int((fleet.asset_type == "truck").sum())
             drivers = int((fleet.asset_type == "driver").sum())
-            st.caption(f"Synthetic fleet available: {trucks} trucks / {drivers} drivers")
+            st.caption(
+                tr(
+                    "Synthetic fleet available: {trucks} trucks / {drivers} drivers",
+                    "Flota sintética disponible: {trucks} camiones / {drivers} conductores",
+                    trucks=trucks,
+                    drivers=drivers,
+                )
+            )
         if allocations is not None and not allocations.empty:
             movement = (
                 allocations.groupby("material_name", as_index=False)[
@@ -978,23 +1146,44 @@ def page_logistics() -> None:
                 .sum()
                 .sort_values("forecast_units", ascending=False)
             )
-            st.dataframe(movement.round(2), hide_index=True, width="stretch", height=320)
+            st.dataframe(
+                charts.presentation_table(movement.round(2)),
+                hide_index=True,
+                width="stretch",
+                height=320,
+            )
         else:
-            st.info("Material allocation recommendations are not available yet.")
+            st.info(
+                tr(
+                    "Material allocation recommendations are not available yet.",
+                    "Las recomendaciones de asignación de materiales aún no están disponibles.",
+                )
+            )
 
 
 # --------------------------------------------------------------------------------------
 def page_genie() -> None:
-    st.title("Genie assistant")
+    st.title(tr("Genie assistant", "Asistente Genie"))
     note(
-        "Ask questions in natural language. Genie answers by writing SQL over curated Unity "
-        "Catalog views of this project's results. Check the generated SQL behind each answer."
+        tr(
+            "Ask questions in natural language. Genie answers by writing SQL over curated "
+            "Unity Catalog views of this project's results. Check the generated SQL behind "
+            "each answer.",
+            "Haga preguntas en lenguaje natural. Genie responde mediante consultas SQL sobre "
+            "vistas preparadas de Unity Catalog con los resultados de este proyecto. Revise el"
+            " SQL generado detrás de cada respuesta.",
+        )
     )
     sid = genie.space_id()
     if not sid:
         st.warning(
-            "No Genie space is configured for this app (ENERGYWISE_GENIE_SPACE_ID). "
-            "Example questions below use fixed fallback queries instead."
+            tr(
+                "No Genie space is configured for this app (ENERGYWISE_GENIE_SPACE_ID). "
+                "Example questions below use fixed fallback queries instead.",
+                "No hay un espacio Genie configurado para esta aplicación "
+                "(ENERGYWISE_GENIE_SPACE_ID). Las preguntas de ejemplo siguientes usan "
+                "consultas alternativas fijas.",
+            )
         )
     st.session_state.setdefault("genie_history", [])
     st.session_state.setdefault("genie_conversation", None)
@@ -1002,11 +1191,19 @@ def page_genie() -> None:
     cols = st.columns(len(genie.EXAMPLE_QUESTIONS))
     clicked = None
     for col, q in zip(cols, genie.EXAMPLE_QUESTIONS, strict=True):
-        if col.button(q, width="stretch"):
-            clicked = q
+        if col.button(
+            genie.example_label(q),
+            width="stretch",
+            key=f"genie_example_{genie.EXAMPLE_QUESTIONS.index(q)}",
+        ):
+            clicked = genie.example_label(q)
     typed = st.chat_input(
-        "Ask about consumption, forecasts, models or service coverage",
+        tr(
+            "Ask about consumption, forecasts, models or service coverage",
+            "Pregunte sobre consumo, pronósticos, modelos o cobertura de servicio",
+        ),
         max_chars=settings().max_question_chars,
+        key="genie_question",
     )
     question = typed or clicked
     if question:
@@ -1015,7 +1212,9 @@ def page_genie() -> None:
         except ValueError as exc:
             st.warning(str(exc))
             question = None
-    if st.session_state.genie_history and st.button("New conversation"):
+    if st.session_state.genie_history and st.button(
+        tr("New conversation", "Nueva conversación"), key="genie_reset"
+    ):
         st.session_state.genie_history, st.session_state.genie_conversation = [], None
         st.rerun()
 
@@ -1023,17 +1222,27 @@ def page_genie() -> None:
         reply = None
         if sid:
             try:
-                with st.spinner("Genie is thinking..."):
+                with st.spinner(tr("Genie is thinking...", "Genie está procesando la pregunta...")):
                     reply = genie.ask(question, st.session_state.genie_conversation)
                 st.session_state.genie_conversation = reply.conversation_id
             except Exception as exc:  # noqa: BLE001 - show a clear fallback instead
-                st.error(f"Genie is unavailable right now ({type(exc).__name__}).")
+                st.error(
+                    tr(
+                        "Genie is unavailable right now ({kind}).",
+                        "Genie no está disponible en este momento ({kind}).",
+                        kind=type(exc).__name__,
+                    )
+                )
         if reply is None:
             reply = genie.fallback(question)
             if reply is None:
                 reply = genie.GenieReply(
-                    text="Genie is unavailable, and fallback answers exist only for the example "
-                    "questions. No answer was generated.",
+                    text=tr(
+                        "Genie is unavailable, and fallback answers exist only for the example"
+                        " questions. No answer was generated.",
+                        "Genie no está disponible y solo existen respuestas alternativas para "
+                        "las preguntas de ejemplo. No se generó ninguna respuesta.",
+                    ),
                     source="fallback",
                 )
         st.session_state.genie_history = genie.bounded_history(
@@ -1045,9 +1254,14 @@ def page_genie() -> None:
             st.write(q)
         with st.chat_message("assistant"):
             if r.source == "fallback":
-                st.caption("Fallback (fixed query, not Genie)")
+                st.caption(
+                    tr(
+                        "Fallback (fixed query, not Genie)",
+                        "Respuesta alternativa (consulta fija, no Genie)",
+                    )
+                )
             if r.text:
-                st.markdown(r.text)
+                st.markdown(genie.reply_text(r))
             if r.table is not None:
                 st.dataframe(r.table, hide_index=True, width="stretch")
             if r.sql:
