@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 
-from lib.i18n import locale, tr
+from lib.i18n import locale, month_label, tr
 
 # Soft pastel palette on white.
 BLUE, GREEN, LAVENDER, SLATE, GRAY = "#6FA8DC", "#8CCB9E", "#B39DDB", "#334155", "#B0B7C3"
@@ -182,13 +182,17 @@ def presentation_table(frame: pd.DataFrame) -> pd.DataFrame:
 
 def layout(fig: go.Figure, title: str | None = None, height: int = 420) -> go.Figure:
     fig.update_layout(
-        title={"text": title, "x": 0, "font": {"size": 15}} if title else None,
+        title=(
+            {"text": title, "x": 0, "xanchor": "left", "font": {"size": 14}, "automargin": True}
+            if title
+            else None
+        ),
         paper_bgcolor="white",
         plot_bgcolor="white",
         font=FONT,
         height=height,
-        margin={"l": 10, "r": 10, "t": 50 if title else 10, "b": 10},
-        legend={"orientation": "h", "y": -0.15, "x": 0},
+        margin={"l": 10, "r": 10, "t": 48 if title else 10, "b": 10},
+        legend={"orientation": "h", "y": -0.18, "x": 0},
         hoverlabel={"bgcolor": "white"},
         separators=",." if locale() == "es" else ".,",
     )
@@ -537,4 +541,327 @@ def contribution_bars(rec: pd.Series, factors: list[str]) -> go.Figure:
             county=rec["county_name"].title(),
         ),
         height=320,
+    )
+
+
+def lag_inputs_chart(
+    window: pd.DataFrame,
+    lag_points: pd.DataFrame,
+    target_month: pd.Timestamp,
+    *,
+    model: str,
+    baseline_gwh: float | None,
+    predicted_gwh: float | None,
+    actual_gwh: float | None,
+    county_label: str,
+) -> go.Figure:
+    """24-month history with highlighted lag inputs and target-month comparison."""
+    fig = go.Figure()
+    if len(window):
+        fig.add_trace(
+            go.Scatter(
+                x=window["period_month"],
+                y=window["total_gwh"],
+                name=tr("CEC history (24 months)", "Historial CEC (24 meses)"),
+                mode="lines",
+                line={"color": "#CBD5E1", "width": 2},
+            )
+        )
+        if "roll_mean12" in window.columns:
+            fig.add_trace(
+                go.Scatter(
+                    x=window["period_month"],
+                    y=window["roll_mean12"],
+                    name=tr("12-month rolling avg", "Promedio móvil 12 meses"),
+                    mode="lines",
+                    line={"color": LAVENDER, "width": 1.8, "dash": "dot"},
+                )
+            )
+    if len(lag_points):
+        non_base = lag_points[lag_points["lag"] != 12]
+        base_pt = lag_points[lag_points["lag"] == 12]
+        if len(non_base):
+            fig.add_trace(
+                go.Scatter(
+                    x=non_base["period_month"],
+                    y=non_base["total_gwh"],
+                    name=tr("Model input lags (t-1..t-24)", "Lags de entrada (t-1..t-24)"),
+                    mode="markers+text",
+                    text=non_base["label"],
+                    textposition="top center",
+                    textfont={"size": 10, "color": SLATE},
+                    marker={"size": 9, "color": TEAL, "line": {"color": "white", "width": 1.5}},
+                )
+            )
+        if len(base_pt):
+            fig.add_trace(
+                go.Scatter(
+                    x=base_pt["period_month"],
+                    y=base_pt["total_gwh"],
+                    name=tr("Same month last year (t-12)", "Mismo mes año anterior (t-12)"),
+                    mode="markers+text",
+                    text=["t-12"],
+                    textposition="top center",
+                    textfont={"size": 11, "color": SLATE},
+                    marker={
+                        "size": 11,
+                        "color": GRAY,
+                        "symbol": "diamond",
+                        "line": {"color": SLATE, "width": 1.5},
+                    },
+                )
+            )
+    if baseline_gwh is not None:
+        fig.add_trace(
+            go.Scatter(
+                x=[target_month],
+                y=[baseline_gwh],
+                name=tr("Seasonal naive baseline", "Referencia estacional ingenua"),
+                mode="markers",
+                marker={
+                    "size": 12,
+                    "color": GRAY,
+                    "symbol": "diamond",
+                    "line": {"color": SLATE, "width": 1.5},
+                },
+            )
+        )
+    if predicted_gwh is not None:
+        fig.add_trace(
+            go.Scatter(
+                x=[target_month],
+                y=[predicted_gwh],
+                name=tr(
+                    "Predicted ({model})",
+                    "Predicción ({model})",
+                    model=model_label(model),
+                ),
+                mode="markers",
+                marker={
+                    "size": 14,
+                    "color": MODEL_COLORS.get(model, BLUE),
+                    "symbol": "star",
+                    "line": {"color": "white", "width": 1},
+                },
+            )
+        )
+    if actual_gwh is not None:
+        fig.add_trace(
+            go.Scatter(
+                x=[target_month],
+                y=[actual_gwh],
+                name=tr("Actual observed (CEC)", "Valor real observado (CEC)"),
+                mode="markers",
+                marker={
+                    "size": 11,
+                    "color": SLATE,
+                    "symbol": "circle",
+                    "line": {"color": "white", "width": 1.5},
+                },
+            )
+        )
+    fig.add_vline(x=target_month, line_width=1, line_dash="dash", line_color="#94A3B8")
+    fig.update_yaxes(title_text=tr("GWh / month", "GWh / mes"))
+    return layout(
+        fig,
+        tr(
+            "{county} — inputs leading into {month}",
+            "{county} — entradas previas a {month}",
+            county=county_label,
+            month=month_label(target_month),
+        ),
+        height=400,
+    )
+
+
+def seasonality_profile_chart(profile: pd.DataFrame, county_label: str) -> go.Figure:
+    """Average monthly demand with historical min-max band across Jan-Dec."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=profile["month_label"],
+            y=profile["max_gwh"],
+            mode="lines",
+            line={"width": 0},
+            showlegend=False,
+            hoverinfo="skip",
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=profile["month_label"],
+            y=profile["min_gwh"],
+            mode="lines",
+            line={"width": 0},
+            fill="tonexty",
+            fillcolor="rgba(111, 168, 220, 0.18)",
+            name=tr("Historical min–max range", "Rango histórico mín–máx"),
+        )
+    )
+    fig.add_trace(
+        go.Scatter(
+            x=profile["month_label"],
+            y=profile["mean_gwh"],
+            mode="lines+markers",
+            name=tr("Historical monthly average", "Promedio mensual histórico"),
+            line={"color": BLUE, "width": 2.5},
+            marker={"size": 6},
+        )
+    )
+    fig.update_yaxes(title_text=tr("GWh / month", "GWh / mes"))
+    return layout(
+        fig,
+        tr(
+            "{county}: seasonal pattern (Jan–Dec)",
+            "{county}: patrón estacional (ene–dic)",
+            county=county_label,
+        ),
+        height=340,
+    )
+
+
+def county_scale_chart(sample: pd.DataFrame) -> go.Figure:
+    """Log-scale comparison of largest, selected and smallest California counties."""
+    colors = [PEACH if sel else BLUE for sel in sample["is_selected"]]
+    year = int(sample["year"].iloc[0]) if len(sample) else ""
+    fig = go.Figure(
+        go.Bar(
+            x=sample["total_gwh"],
+            y=sample["label"],
+            orientation="h",
+            marker_color=colors,
+            text=[f"{v:,.0f} GWh" for v in sample["total_gwh"]],
+            textposition="outside",
+            hovertemplate="%{y}: %{x:,.1f} GWh<extra></extra>",
+        )
+    )
+    fig.update_xaxes(
+        title_text=tr(
+            "Annual consumption in {year} (GWh, log scale)",
+            "Consumo anual en {year} (GWh, escala log)",
+            year=year,
+        ),
+        type="log",
+    )
+    return layout(
+        fig,
+        tr(
+            "Why log-change scaling matters (~4 orders of magnitude)",
+            "Por qué importa escalar en cambio logarítmico (~4 órdenes)",
+        ),
+        height=340,
+    )
+
+
+def split_timeline_chart(
+    county_history: pd.DataFrame,
+    county_forecast: pd.DataFrame | None,
+    *,
+    county_label: str,
+    model: str,
+) -> go.Figure:
+    """Chronological train/val/test/forecast timeline on real county history."""
+    hist = county_history.sort_values("period_month")
+    fig = go.Figure()
+    fig.add_trace(
+        go.Scatter(
+            x=hist["period_month"],
+            y=hist["total_gwh"],
+            name=tr("Actual (CEC)", "Real (CEC)"),
+            mode="lines",
+            line={"color": SLATE, "width": 1.8},
+        )
+    )
+    if county_forecast is not None and len(county_forecast):
+        fc = county_forecast.sort_values("period_month")
+        fig.add_trace(
+            go.Scatter(
+                x=fc["period_month"],
+                y=fc["predicted_gwh"],
+                name=tr(
+                    "Recursive 1–12m forecast ({model})",
+                    "Pronóstico recursivo 1–12m ({model})",
+                    model=model_label(model),
+                ),
+                mode="lines+markers",
+                line={"color": MODEL_COLORS.get(model, BLUE), "width": 2.2, "dash": "dash"},
+                marker={"size": 5},
+            )
+        )
+    min_date = hist["period_month"].min()
+    fig.add_vrect(
+        x0=min_date,
+        x1=pd.Timestamp("2020-12-31"),
+        fillcolor="#E2E8F0",
+        opacity=0.25,
+        line_width=0,
+        annotation_text=tr("Train (≤2020)", "Entrenamiento (≤2020)"),
+        annotation_position="top left",
+    )
+    fig.add_vrect(
+        x0=pd.Timestamp("2021-01-01"),
+        x1=pd.Timestamp("2022-12-31"),
+        fillcolor="#FEF3C7",
+        opacity=0.35,
+        line_width=0,
+        annotation_text=tr("Val (2021–22)", "Val. (2021–22)"),
+        annotation_position="top left",
+    )
+    fig.add_vrect(
+        x0=pd.Timestamp("2023-01-01"),
+        x1=pd.Timestamp("2024-12-31"),
+        fillcolor="#DCFCE7",
+        opacity=0.35,
+        line_width=0,
+        annotation_text=tr("Test (2023–24)", "Prueba (2023–24)"),
+        annotation_position="top left",
+    )
+    fig.update_yaxes(title_text=tr("GWh / month", "GWh / mes"))
+    return layout(
+        fig,
+        tr(
+            "{county}: chronological splits and recursive horizon",
+            "{county}: particiones cronológicas y horizonte recursivo",
+            county=county_label,
+        ),
+        height=360,
+    )
+
+
+def residual_comparison_chart(
+    residuals: pd.DataFrame, *, model: str, county_label: str
+) -> go.Figure:
+    """Monthly signed errors (predicted - actual) for baseline vs selected model."""
+    fig = go.Figure()
+    fig.add_trace(
+        go.Bar(
+            x=residuals["period_month"],
+            y=residuals["baseline_err"],
+            name=tr("Seasonal naive error", "Error ingenuo estacional"),
+            marker_color=GRAY,
+            opacity=0.85,
+        )
+    )
+    fig.add_trace(
+        go.Bar(
+            x=residuals["period_month"],
+            y=residuals["model_err"],
+            name=tr("{model} error", "Error {model}", model=model_label(model)),
+            marker_color=MODEL_COLORS.get(model, BLUE),
+            opacity=0.9,
+        )
+    )
+    fig.add_hline(y=0, line_color=SLATE, line_width=1)
+    fig.update_layout(barmode="group")
+    fig.update_yaxes(
+        title_text=tr("Error: predicted − actual (GWh)", "Error: predicho − real (GWh)")
+    )
+    return layout(
+        fig,
+        tr(
+            "{county}: monthly test errors (2023–2024) — closer to 0 is better",
+            "{county}: errores mensuales en prueba (2023–2024) — más cerca de 0 es mejor",
+            county=county_label,
+        ),
+        height=350,
     )

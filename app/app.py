@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 import streamlit as st
-from lib import charts, genie, live_learning, overview
+from lib import charts, explainability, genie, live_learning, overview
 from lib.data import county_geojson, settings, try_table
 from lib.i18n import config_error, month_label, render_selector, sector_label, tr
 from lib.settings import ConfigError
@@ -26,9 +26,40 @@ st.markdown(
     """
     <style>
       .block-container {padding-top: 2rem; max-width: 1300px;}
-      div[data-testid="stMetric"] {background: #F5F7FB; border: 1px solid #E8EDF5;
-           border-radius: 12px; padding: 14px 18px;}
-      div[data-testid="stMetricLabel"] p {color: #64748B; font-size: 0.85rem;}
+      div[data-testid="stHorizontalBlock"] {align-items: stretch;}
+      div[data-testid="stMetric"] {
+        background: #F5F7FB;
+        border: 1px solid #E8EDF5;
+        border-radius: 12px;
+        padding: 14px 16px;
+        height: 100%;
+      }
+      div[data-testid="stMetricLabel"] p {
+        color: #64748B;
+        font-size: 0.82rem;
+        line-height: 1.3;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+      }
+      div[data-testid="stMetricValue"],
+      div[data-testid="stMetricValue"] > div {
+        font-size: clamp(1.2rem, 1.75vw, 1.75rem);
+        line-height: 1.25;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        overflow-wrap: anywhere;
+      }
+      div[data-testid="stMetricDelta"],
+      div[data-testid="stMetricDelta"] > div {
+        font-size: 0.78rem;
+        line-height: 1.3;
+        white-space: normal;
+        overflow: visible;
+        text-overflow: clip;
+        height: auto;
+      }
       .ew-note {background: #F3F0FB; border-left: 4px solid #B39DDB; padding: 10px 14px;
            border-radius: 8px; color: #475569; font-size: 0.9rem; margin: 6px 0 14px;}
       .ew-synthetic {background: #FFF7ED; border-left: 4px solid #F4B183; padding: 10px 14px;
@@ -267,9 +298,8 @@ def page_overview() -> None:
                 hist.rename(columns={"total_gwh": "value"}),
                 fc,
                 title=tr(
-                    "Monthly total (solid = CEC actuals, dashed = historical replay prediction)",
-                    "Total mensual (línea continua = datos reales de CEC, discontinua = "
-                    "predicción de reproducción histórica)",
+                    "Monthly total: CEC actuals vs. replay forecast",
+                    "Total mensual: reales CEC frente a pronóstico simulado",
                 ),
             ),
             width="stretch",
@@ -300,58 +330,365 @@ def page_explainability() -> None:
             "ni consumo individual.",
         )
     )
-    st.subheader(tr("Actuals versus predictions", "Valores reales frente a predicciones"))
-    st.markdown(
-        tr(
-            "**Actual** consumption comes from California Energy Commission (CEC) records. "
-            "**Predicted** consumption is a model estimate, not a measurement. Compare the same "
-            "county, month, units and forecast issue date; a future month has no actual yet. On "
-            "Overview, solid lines show actuals and dashed lines show replay predictions. The "
-            "replay total's percentage compares with trailing actual consumption at its origin: it "
-            "is a demand-change indicator, not forecast accuracy.",
-            "El consumo **real** proviene de registros de la California Energy Commission (CEC). El"
-            " consumo **predicho** es una estimación del modelo, no una medición. Compare el mismo "
-            "condado, mes, unidades y fecha de emisión del pronóstico; un mes futuro aún no tiene "
-            "un valor real. En Resumen, las líneas continuas muestran valores reales y las "
-            "discontinuas muestran predicciones de la simulación histórica. El porcentaje del total"
-            " simulado se compara con el consumo real previo a su fecha de origen: indica cambios "
-            "en la demanda, no la precisión del pronóstico.",
+
+    gold = consumption()
+    bt = try_table("gold_forecast_backtest", where="split = 'test'")
+    fc = try_table("gold_county_forecasts")
+    has_data = not gold.empty and bt is not None and not bt.empty
+
+    if has_data:
+        bt = bt.copy()
+        bt["period_month"] = pd.to_datetime(bt["period_month"])
+        if fc is not None and not fc.empty:
+            fc = fc.copy()
+            fc["period_month"] = pd.to_datetime(fc["period_month"])
+
+        counties = sorted(bt["county_name"].unique())
+        default_county = "LOS ANGELES" if "LOS ANGELES" in counties else counties[0]
+        learned_models = [
+            m
+            for m in ["federated", "federated_ft", "local", "centralized"]
+            if m in set(bt["model"].unique())
+        ]
+        if not learned_models:
+            learned_models = sorted(bt["model"].unique())
+
+        st.subheader(
+            tr(
+                "Follow one real forecast step by step",
+                "Siga un pronóstico real paso a paso",
+            )
         )
-    )
-    st.subheader(tr("How the models form an estimate", "Cómo los modelos producen una estimación"))
-    st.markdown(
-        tr(
-            "The seasonal-naive **baseline** repeats the **same month last year**. The learned "
-            "models estimate a year-over-year change in log consumption and convert it back to GWh."
-            " Inputs are past consumption at **1, 2, 3, 6, 12, 13 and 24** months, lagged "
-            "year-over-year changes, 3- and 12-month rolling averages and calendar month "
-            "sine/cosine signals. Scaling uses training data only; no weather or price inputs are "
-            "used.\n\nLocal MLP (small neural network) models train by region; the centralized MLP "
-            "pools data. The federated MLP combines five regional clients' weights using FedAvg; a "
-            "fine-tuned variant adapts those weights regionally. This is a single-cluster "
-            "simulation, not a formal privacy guarantee.\n\nThese are methodological explanations, "
-            "**not causal explanations or per-prediction feature attribution**. A seasonal signal "
-            "does not prove why a particular forecast rose; this page does not compute SHAP values "
-            "or feature contributions.",
-            "La **referencia** estacional ingenua repite el **mismo mes del año anterior**. Los "
-            "modelos entrenados estiman el cambio interanual del logaritmo del consumo y lo "
-            "convierten a GWh. Las entradas incluyen consumo de hace **1, 2, 3, 6, 12, 13 y 24** "
-            "meses, cambios interanuales rezagados, promedios móviles de 3 y 12 meses y señales "
-            "seno/coseno del mes calendario. El escalado usa solo datos de entrenamiento; no se "
-            "usan variables meteorológicas ni precios.\n\nLos modelos MLP "
-            "locales (redes neuronales "
-            "pequeñas) se entrenan por región; el MLP centralizado agrupa los datos. El MLP "
-            "federado combina los pesos de cinco clientes regionales mediante FedAvg; una variante "
-            "ajustada adapta esos pesos a cada región. Es una simulación en un solo clúster, no una"
-            " garantía formal de privacidad.\n\nEstas son explicaciones metodológicas: **no son "
-            "explicaciones causales ni atribuciones de variables por predicción**. Una señal "
-            "estacional no demuestra por qué aumentó un pronóstico particular; esta página no "
-            "calcula valores SHAP ni contribuciones de variables.",
+        c1, c2, c3 = st.columns([1.4, 1.4, 1.1])
+        county = c1.selectbox(
+            tr("County", "Condado"),
+            counties,
+            index=counties.index(default_county),
+            format_func=str.title,
         )
-    )
-    st.subheader(
-        tr("What accuracy and the baseline tell you", "Qué indican la precisión y la referencia")
-    )
+        model = c2.selectbox(
+            tr("Model", "Modelo"),
+            learned_models,
+            format_func=charts.model_label,
+        )
+        county_bt = bt[(bt["county_name"] == county) & (bt["model"] == model)].sort_values(
+            "period_month"
+        )
+        months = list(county_bt["period_month"].unique())
+        aug_idx = next(
+            (i for i in range(len(months) - 1, -1, -1) if pd.Timestamp(months[i]).month == 8),
+            len(months) - 1,
+        )
+        target_month = pd.Timestamp(
+            c3.selectbox(
+                tr("Test month (2023–2024)", "Mes de prueba (2023–2024)"),
+                months,
+                index=aug_idx,
+                format_func=lambda d: month_label(pd.Timestamp(d)),
+            )
+        )
+
+        row = county_bt[county_bt["period_month"] == target_month].iloc[0]
+        county_hist = gold[gold["county_name"] == county].sort_values("period_month")
+        wt = explainability.build_walkthrough(
+            county_hist,
+            target_month,
+            predicted_gwh=float(row["predicted_gwh"]),
+            actual_gwh=float(row["actual_gwh"]),
+        )
+
+        k1, k2, k3, k4 = st.columns(4)
+        k1.metric(
+            tr("Same month last year (t-12)", "Mismo mes año anterior (t-12)"),
+            f"{wt.baseline_gwh:,.1f} GWh" if wt.baseline_gwh is not None else "—",
+            tr("Seasonal-naive baseline", "Referencia estacional"),
+            delta_color="off",
+        )
+        k2.metric(
+            tr("Model YoY adjustment", "Ajuste interanual del modelo"),
+            f"{wt.adjustment_gwh:+,.1f} GWh" if wt.adjustment_gwh is not None else "—",
+            tr(
+                "{pct:+.1f}% vs last year",
+                "{pct:+.1f}% frente al año anterior",
+                pct=wt.adjustment_pct,
+            )
+            if wt.adjustment_pct is not None
+            else None,
+            delta_color="off",
+        )
+        k3.metric(
+            tr(
+                "Predicted ({model})",
+                "Predicción ({model})",
+                model=charts.model_label(model),
+            ),
+            f"{wt.predicted_gwh:,.1f} GWh" if wt.predicted_gwh is not None else "—",
+        )
+        err_gwh = (
+            wt.predicted_gwh - wt.actual_gwh
+            if (wt.predicted_gwh is not None and wt.actual_gwh is not None)
+            else None
+        )
+        err_pct = (
+            (err_gwh / wt.actual_gwh) * 100.0
+            if (err_gwh is not None and wt.actual_gwh and wt.actual_gwh > 0)
+            else None
+        )
+        k4.metric(
+            tr("Actual observed (CEC)", "Real observado (CEC)"),
+            f"{wt.actual_gwh:,.1f} GWh" if wt.actual_gwh is not None else "—",
+            tr(
+                "Error: {gwh:+,.1f} GWh ({pct:+.1f}%)",
+                "Error: {gwh:+,.1f} GWh ({pct:+.1f}%)",
+                gwh=err_gwh,
+                pct=err_pct,
+            )
+            if err_pct is not None
+            else None,
+            delta_color="off",
+        )
+
+        st.plotly_chart(
+            charts.lag_inputs_chart(
+                wt.window,
+                wt.lag_points,
+                target_month,
+                model=model,
+                baseline_gwh=wt.baseline_gwh,
+                predicted_gwh=wt.predicted_gwh,
+                actual_gwh=wt.actual_gwh,
+                county_label=county.title(),
+            ),
+            width="stretch",
+        )
+
+        left, right = st.columns([1.25, 1])
+        with left:
+            m_lbl = month_label(target_month)
+            st.markdown(
+                tr(
+                    "**Exact inputs read for {county} ({month})**",
+                    "**Entradas exactas leídas para {county} ({month})**",
+                    county=county.title(),
+                    month=m_lbl,
+                )
+            )
+            st.dataframe(wt.feature_table, hide_index=True, width="stretch")
+        with right:
+            st.subheader(
+                tr("How the models form an estimate", "Cómo los modelos producen una estimación")
+            )
+            st.markdown(
+                tr(
+                    "The seasonal-naive **baseline** repeats the **same month last year**. The "
+                    "learned models estimate a year-over-year change in log consumption and "
+                    "convert it back to GWh. Inputs are past consumption at **1, 2, 3, 6, 12, "
+                    "13 and 24** months, lagged year-over-year changes, 3- and 12-month rolling "
+                    "averages and calendar month sine/cosine signals. Scaling uses training data "
+                    "only; no weather or price inputs are used.\n\nLocal MLP (small neural "
+                    "network) models train by region; the centralized MLP pools data. The "
+                    "federated MLP combines five regional clients' weights using FedAvg; a "
+                    "fine-tuned variant adapts those weights regionally. This is a single-cluster "
+                    "simulation, not a formal privacy guarantee.\n\nThese are methodological "
+                    "explanations, **not causal explanations or per-prediction feature "
+                    "attribution**. This page does not compute SHAP values or feature "
+                    "contributions.",
+                    "La **referencia** estacional ingenua repite el **mismo mes del año "
+                    "anterior**. Los modelos entrenados estiman el cambio interanual del "
+                    "logaritmo del consumo y lo convierten a GWh. Las entradas incluyen consumo "
+                    "de hace **1, 2, 3, 6, 12, 13 y 24** meses, cambios interanuales rezagados, "
+                    "promedios móviles de 3 y 12 meses y señales seno/coseno del mes calendario. "
+                    "El escalado usa solo datos de entrenamiento; no se usan variables "
+                    "meteorológicas ni precios.\n\nLos modelos MLP locales (redes neuronales "
+                    "pequeñas) se entrenan por región; el MLP centralizado agrupa los datos. El "
+                    "MLP federado combina los pesos de cinco clientes regionales mediante "
+                    "FedAvg; una variante ajustada adapta esos pesos a cada región. Es una "
+                    "simulación en un solo clúster, no una garantía formal de privacidad.\n\n"
+                    "Estas son explicaciones metodológicas: **no son explicaciones causales ni "
+                    "atribuciones de variables por predicción**. Esta página no calcula valores "
+                    "SHAP ni contribuciones de variables.",
+                )
+            )
+
+        st.subheader(
+            tr(
+                "Why seasonality and log-change scaling matter",
+                "Por qué importan la estacionalidad y la escala logarítmica",
+            )
+        )
+        col_s1, col_s2 = st.columns(2)
+        with col_s1:
+            prof = explainability.seasonality_profile(county_hist)
+            st.plotly_chart(
+                charts.seasonality_profile_chart(prof, county.title()),
+                width="stretch",
+            )
+        with col_s2:
+            scale_df = explainability.county_scale_sample(gold, county)
+            st.plotly_chart(
+                charts.county_scale_chart(scale_df),
+                width="stretch",
+            )
+
+        st.subheader(tr("Actuals versus predictions", "Valores reales frente a predicciones"))
+        st.markdown(
+            tr(
+                "**Actual** consumption comes from California Energy Commission (CEC) records. "
+                "**Predicted** consumption is a model estimate, not a measurement. Compare the "
+                "same county, month, units and forecast issue date; a future month has no actual "
+                "yet. On Overview, solid lines show actuals and dashed lines show replay "
+                "predictions. The replay total's percentage compares with trailing actual "
+                "consumption at its origin: it is a demand-change indicator, not forecast "
+                "accuracy.",
+                "El consumo **real** proviene de registros de la California Energy Commission "
+                "(CEC). El consumo **predicho** es una estimación del modelo, no una medición. "
+                "Compare el mismo condado, mes, unidades y fecha de emisión del pronóstico; un "
+                "mes futuro aún no tiene un valor real. En Resumen, las líneas continuas muestran "
+                "valores reales y las discontinuas muestran predicciones de la simulación "
+                "histórica. El porcentaje del total simulado se compara con el consumo real "
+                "previo a su fecha de origen: indica cambios en la demanda, no la precisión del "
+                "pronóstico.",
+            )
+        )
+        county_fc = (
+            fc[(fc["county_name"] == county) & (fc["model"] == model)]
+            if (fc is not None and not fc.empty)
+            else None
+        )
+        st.plotly_chart(
+            charts.split_timeline_chart(
+                county_hist,
+                county_fc,
+                county_label=county.title(),
+                model=model,
+            ),
+            width="stretch",
+        )
+
+        st.subheader(
+            tr(
+                "What accuracy and the baseline tell you",
+                "Qué indican la precisión y la referencia",
+            )
+        )
+        residuals, m_stats, b_stats = explainability.county_test_residuals(bt, county, model)
+        if not residuals.empty:
+            st.plotly_chart(
+                charts.residual_comparison_chart(
+                    residuals, model=model, county_label=county.title()
+                ),
+                width="stretch",
+            )
+            m1, m2, m3, m4 = st.columns(4)
+            m1.metric(
+                "MAE (GWh)",
+                f"{m_stats['mae_gwh']:,.1f}",
+                tr(
+                    "{d:+,.1f} vs baseline",
+                    "{d:+,.1f} frente a referencia",
+                    d=m_stats["mae_gwh"] - b_stats["mae_gwh"],
+                ),
+                delta_color="inverse",
+            )
+            m2.metric(
+                "RMSE (GWh)",
+                f"{m_stats['rmse_gwh']:,.1f}",
+                tr(
+                    "{d:+,.1f} vs baseline",
+                    "{d:+,.1f} frente a referencia",
+                    d=m_stats["rmse_gwh"] - b_stats["rmse_gwh"],
+                ),
+                delta_color="inverse",
+            )
+            m3.metric(
+                "sMAPE (%)",
+                f"{m_stats['smape_pct']:.2f}%",
+                tr(
+                    "{d:+.2f} pp vs baseline",
+                    "{d:+.2f} pp frente a referencia",
+                    d=m_stats["smape_pct"] - b_stats["smape_pct"],
+                ),
+                delta_color="inverse",
+            )
+            m4.metric(
+                "WAPE (%)",
+                f"{m_stats['wape_pct']:.2f}%",
+                tr(
+                    "{d:+.2f} pp vs baseline",
+                    "{d:+.2f} pp frente a referencia",
+                    d=m_stats["wape_pct"] - b_stats["wape_pct"],
+                ),
+                delta_color="inverse",
+            )
+    else:
+        st.info(
+            tr(
+                "Interactive data walkthroughs require `gold_county_monthly_consumption` and "
+                "`gold_forecast_backtest`. Showing methodological guidance below.",
+                "Los recorridos interactivos con datos requieren `gold_county_monthly_consumption` "
+                "y `gold_forecast_backtest`. Se muestra la guía metodológica a continuación.",
+            )
+        )
+        st.subheader(tr("Actuals versus predictions", "Valores reales frente a predicciones"))
+        st.markdown(
+            tr(
+                "**Actual** consumption comes from California Energy Commission (CEC) records. "
+                "**Predicted** consumption is a model estimate, not a measurement. Compare the "
+                "same county, month, units and forecast issue date; a future month has no actual "
+                "yet. On Overview, solid lines show actuals and dashed lines show replay "
+                "predictions. The replay total's percentage compares with trailing actual "
+                "consumption at its origin: it is a demand-change indicator, not forecast "
+                "accuracy.",
+                "El consumo **real** proviene de registros de la California Energy Commission "
+                "(CEC). El consumo **predicho** es una estimación del modelo, no una medición. "
+                "Compare el mismo condado, mes, unidades y fecha de emisión del pronóstico; un "
+                "mes futuro aún no tiene un valor real. En Resumen, las líneas continuas muestran "
+                "valores reales y las discontinuas muestran predicciones de la simulación "
+                "histórica. El porcentaje del total simulado se compara con el consumo real "
+                "previo a su fecha de origen: indica cambios en la demanda, no la precisión del "
+                "pronóstico.",
+            )
+        )
+        st.subheader(
+            tr("How the models form an estimate", "Cómo los modelos producen una estimación")
+        )
+        st.markdown(
+            tr(
+                "The seasonal-naive **baseline** repeats the **same month last year**. The "
+                "learned models estimate a year-over-year change in log consumption and convert "
+                "it back to GWh. Inputs are past consumption at **1, 2, 3, 6, 12, 13 and 24** "
+                "months, lagged year-over-year changes, 3- and 12-month rolling averages and "
+                "calendar month sine/cosine signals. Scaling uses training data only; no weather "
+                "or price inputs are used.\n\nLocal MLP (small neural network) models train by "
+                "region; the centralized MLP pools data. The federated MLP combines five regional "
+                "clients' weights using FedAvg; a fine-tuned variant adapts those weights "
+                "regionally. This is a single-cluster simulation, not a formal privacy "
+                "guarantee.\n\nThese are methodological explanations, **not causal explanations "
+                "or per-prediction feature attribution**. A seasonal signal does not prove why a "
+                "particular forecast rose; this page does not compute SHAP values or feature "
+                "contributions.",
+                "La **referencia** estacional ingenua repite el **mismo mes del año anterior**. "
+                "Los modelos entrenados estiman el cambio interanual del logaritmo del consumo y "
+                "lo convierten a GWh. Las entradas incluyen consumo de hace **1, 2, 3, 6, 12, 13 "
+                "y 24** meses, cambios interanuales rezagados, promedios móviles de 3 y 12 meses "
+                "y señales seno/coseno del mes calendario. El escalado usa solo datos de "
+                "entrenamiento; no se usan variables meteorológicas ni precios.\n\nLos modelos "
+                "MLP locales (redes neuronales pequeñas) se entrenan por región; el MLP "
+                "centralizado agrupa los datos. El MLP federado combina los pesos de cinco "
+                "clientes regionales mediante FedAvg; una variante ajustada adapta esos pesos a "
+                "cada región. Es una simulación en un solo clúster, no una garantía formal de "
+                "privacidad.\n\nEstas son explicaciones metodológicas: **no son explicaciones "
+                "causales ni atribuciones de variables por predicción**. Una señal estacional no "
+                "demuestra por qué aumentó un pronóstico particular; esta página no calcula "
+                "valores SHAP ni contribuciones de variables.",
+            )
+        )
+        st.subheader(
+            tr(
+                "What accuracy and the baseline tell you",
+                "Qué indican la precisión y la referencia",
+            )
+        )
     st.markdown(
         tr(
             "The default research backtest trains through **2020**, selects models on **2021–2022**"

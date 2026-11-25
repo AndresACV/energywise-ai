@@ -37,6 +37,10 @@ def shell(monkeypatch):
         calls.append(args)
         raise AssertionError("Locale shell and explainability must not read data")
 
+    def no_table(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(data, "try_table", no_table)
     monkeypatch.setattr(data, "run_query", forbidden)
     monkeypatch.setattr(data, "WorkspaceClient", forbidden)
     navigation = st.navigation
